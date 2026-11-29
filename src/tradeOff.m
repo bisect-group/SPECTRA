@@ -1,4 +1,6 @@
 function [reacInd, x, stat, selected, nLPs] = tradeOff(model, direction, weights, tol, steadyState, solveTime, x0, prevSols, indicatorGroups, inclusionCutoff, solverTol, useCoupling)
+% Extracts a subnetwork maximizing net signed evidence weights.
+%
 % USAGE:
 %   [reacInd, x, stat, selected, nLPs] = tradeOff(model, direction, weights, tol, steadyState, solveTime, x0, prevSols, indicatorGroups, inclusionCutoff, solverTol, useCoupling)
 %
@@ -17,24 +19,26 @@ function [reacInd, x, stat, selected, nLPs] = tradeOff(model, direction, weights
 % OPTIONAL INPUTS:
 %   solveTime:       Time limit in seconds for the MILP solve (Default: 7200).
 %   x0:              Initial feasible flux vector for MIP warm start (Default: [];
-%                    when empty and prevSols is empty, a sparse LP + unsplit
-%                    polishing warm start is computed automatically).
+%                    computed automatically via sparse LP + polishing when empty
+%                    and prevSols is empty).
 %   prevSols:        Cell array of previously excluded binary solution sets (Default: {}).
 %   indicatorGroups: Cell array of reaction index vectors sharing one binary.
 %                    When provided, weights must hold one entry per group;
 %                    free reactions outside all groups get no binary and are
 %                    retained unconditionally (Default: {}).
-%   inclusionCutoff: Minimum absolute flux to retain a non-core reaction (Default: tol*1e-7).
-%   solverTol:       Solver feasibility, optimality, and integrality tolerance,
-%                    or 'default' (Default: 1e-9).
+%   inclusionCutoff: Explicit flux cutoff to retain non-core reactions. When
+%                    omitted ([]), support is certified from binary indicators
+%                    (z >= 0.5) via LP feasibility check + minimal-L1 trace rescue.
+%   solverTol:       MILP solver tolerance scalar or 'default' (Default:
+%                    feasTol = 1e-8, optTol = 1e-8, intTol = 1e-9).
 %   useCoupling:     Honor coupling constraints model.C, d, dsense (Default: false).
 %
 % OUTPUTS:
 %   reacInd:         Logical mask of reactions retained in the extracted model.
-%   x:               Continuous flux vector from the MILP solution.
+%   x:               Continuous flux vector (n x 1).
 %   stat:            MILP solver status (1 = optimal, 3 = time-limit incumbent).
 %   selected:        Logical vector over MILP binary groups (z >= 0.5).
-%   nLPs:            Number of LPs solved during warm-start generation/polishing.
+%   nLPs:            Number of LPs solved during warm-start and certification.
 %
 % .. Author:
 %       - Pavan Kumar S, BioSystems Engineering and control (BiSECt) lab, IIT Madras

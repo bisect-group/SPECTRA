@@ -1,52 +1,42 @@
 function result = gapfillForTasks(draft, universal, tasks, tol, probType, freeRxns, solveTime, seed, essentialRxns, coreSolve, repair, weights)
-% Adds reactions until a draft can perform a list of metabolic tasks
+% Repairs a draft model until it can perform a list of metabolic tasks.
 %
 % USAGE:
-%
-%    result = gapfillForTasks(draft, universal, tasks, tol, probType, freeRxns, solveTime, seed, essentialRxns, coreSolve, repair, weights)
+%   result = gapfillForTasks(draft, universal, tasks, tol, probType, freeRxns, solveTime, seed, essentialRxns, coreSolve, repair, weights)
 %
 % INPUTS:
-%    draft:             COBRA model structure that cannot yet perform every
-%                       task.
-%    universal:         COBRA model structure to borrow reactions from.
-%    tasks:             Task structures from metabolicTask, as a struct
-%                       array.
+%   draft:         COBRA model structure with metabolic gaps.
+%   universal:     Reference COBRA model structure supplying candidate reactions.
+%   tasks:         Struct array of metabolic tasks from metabolicTask or parseTaskList.
 %
 % OPTIONAL INPUTS:
-%    tol:               Flux threshold handed to extraction/repair (Default: 1e-4).
-%    probType:          Formulation for the core solve: 'minNetMILP' (Default),
-%                       'minNetLP', 'tradeOff', or 'optimBiomass'.
-%    freeRxns:          Further reaction IDs that cost nothing to include,
-%                       beyond the draft's own (Default: {}).
-%    solveTime:         Maximum runtime per MILP, in seconds (Default: 300).
-%    seed:              Seed for random direction coefficients (Default: []).
-%    essentialRxns:     Reaction IDs to use as the core set instead of
-%                       computing them via essentialReactionsForTasks (Default: {}).
-%    coreSolve:         Whether to run the Step-1 core extraction (Default: true).
-%    repair:            Whether to follow up task by task with 'minNetMILP' on
-%                       any task still failing after Step 1 (Default: true).
-%    weights:           Struct array with fields rxn and weight overriding
-%                       reaction weights. For 'minNetMILP', 'minNetLP', and
-%                       'optimBiomass', weights must be non-negative (>= 0;
-%                       draft/free default to 0 except objective reactions in
-%                       'optimBiomass' which default to 1, others default to 1).
-%                       For 'tradeOff', any signed real weights are accepted
-%                       (draft/free default to 0, candidate additions to -1)
-%                       and converted monotonically into non-negative repair
-%                       penalties in the Step-2 'minNetMILP' pass.
+%   tol:           Flux threshold passed to extraction and repair (Default: 1e-4).
+%   probType:      Formulation for the Step-1 core solve: 'minNetMILP' (default),
+%                  'minNetLP', 'tradeOff', or 'optimBiomass'.
+%   freeRxns:      Additional reaction IDs costing zero beyond draft reactions
+%                  (Default: {}).
+%   solveTime:     Time limit per MILP solve in seconds (Default: 300).
+%   seed:          Optional RNG seed for reproducibility (Default: []).
+%   essentialRxns: Pre-computed core reaction IDs used in place of calling
+%                  essentialReactionsForTasks (Default: {}).
+%   coreSolve:     Run Step-1 extraction around essential task reactions via
+%                  spectraCCME (Default: true).
+%   repair:        Run Step-2 task-by-task 'minNetMILP' repair on any remaining
+%                  failing tasks (Default: true).
+%   weights:       Struct array with fields rxn and weight overriding reaction
+%                  weights. Non-negative for 'minNetMILP', 'minNetLP', and
+%                  'optimBiomass'; any finite signed real weights for 'tradeOff'
+%                  (mapped monotonically into non-negative repair penalties in
+%                  Step 2; Default: []).
 %
 % OUTPUTS:
-%    result:            Structure with fields:
-%                         * model       - the gap-filled model
-%                         * added       - reaction IDs taken from universal, sorted
-%                         * satisfied   - IDs of usable tasks the result performs
-%                         * unsatisfied - IDs of usable tasks it still does not
-%                         * failed      - struct mapping failed solve IDs to reasons
-%                         * skipped     - IDs of tasks universal itself cannot perform
-%                         * summary     - readable multi-line summary (char)
+%   result:        Struct with fields model, added, satisfied, unsatisfied,
+%                  failed, skipped, and summary.
 %
 % .. Author:
 %       - Pavan Kumar S, BioSystems Engineering and control (BiSECt) lab, IIT Madras
+%
+% .. See also: gapfillForGrowth, essentialReactionsForTasks, checkTasks
 
 if ~exist('tol', 'var') || isempty(tol)
     tol = 1e-4;

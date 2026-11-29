@@ -4,15 +4,21 @@ Installation
 Requirements
 ------------
 
-- MATLAB
-- `COBRA Toolbox <https://opencobra.github.io/cobratoolbox/stable/index.html>`_
-- A solver. The LP formulations run on any solver the COBRA Toolbox
-  supports, including the bundled glpk. The mixed-integer formulations
-  (``minNetMILP``, ``tradeOff``) also work on glpk but are much faster with
-  Gurobi or CPLEX.
+- MATLAB (R2021a or newer recommended)
+- `COBRA Toolbox v3.0 <https://opencobra.github.io/cobratoolbox/stable/index.html>`_
+- An optimization solver:
 
-Setting up
-----------
+  - LP routines (``spectraCC``, ``minNetLP``, ``optimBiomass``) run on any
+    LP solver supported by the COBRA Toolbox, including GLPK.
+  - MILP routines (``minNetMILP``, ``tradeOff``, ``minimalReactome``,
+    ``minimalMicrobiome``, and default ``gapfillForGrowth`` /
+    ``gapfillForTasks`` / ``gapfillCommunity``) run on GLPK for small models,
+    but Gurobi or IBM CPLEX is strongly recommended at genome scale.
+
+Setup
+-----
+
+Clone the repository and add ``src`` to your MATLAB path:
 
 .. code-block:: bash
 
@@ -20,21 +26,31 @@ Setting up
 
 .. code-block:: matlab
 
-   initCobraToolbox(false)
-   addpath(genpath('path/to/SPECTRA/src'))
+   initCobraToolbox(false);
+   changeCobraSolver('gurobi', 'all', 0);
+   addpath(genpath('path/to/SPECTRA/src'));
 
-A note on solver tolerance
---------------------------
-
-Before extracting at genome scale, set the solver's feasibility tolerance
-to 1e-9, the lowest most solvers accept:
+Running the test suite
+----------------------
 
 .. code-block:: matlab
 
-   changeCobraSolverParams('LP', 'feasTol', 1e-9);
+   addpath('path/to/SPECTRA/test');
+   runSpectraTests('gurobi');
 
-The extraction reads its answer off an LP whose mass balance holds only to
-the solver's tolerance. At a looser setting that residual is enough to break
-chains carrying flux of the order of ``tol``, which leaves core reactions
-present in the result but unable to carry flux. ``checkExtraction`` will
-tell you whether that has happened.
+Solver tolerances
+-----------------
+
+SPECTRA passes tight solver tolerances directly to each ``solveCobraLP`` and
+``solveCobraMILP`` call without modifying your global COBRA session settings:
+
+- **LP solves** (:func:`~src.lpTolerances`): ``feasTol = 1e-9``,
+  ``optTol = 1e-9``.
+- **MILP solves** (:func:`~src.milpTolerances`): ``feasTol = 1e-8``,
+  ``optTol = 1e-8``, ``intTol = 1e-9``.
+
+You do not need to call ``changeCobraSolverParams`` manually. Pass a positive
+scalar ``solverTol`` to override all active tolerances for a call, or pass
+``solverTol = 'default'`` to use the active COBRA session tolerances (for
+example, on severely ill-scaled forced-flux models where ``1e-9`` is
+infeasible).

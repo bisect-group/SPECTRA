@@ -1,71 +1,34 @@
 function [tasks,unresolved] = parseTaskList(path,model,skipUnresolved,freeInputs,freeOutputs)
-% Reads a published metabolic task list and binds it to a model
+% Reads a tab-separated metabolic task sheet and resolves metabolite names against a COBRA model.
 %
 % USAGE:
-%
-%    [tasks,unresolved] = parseTaskList(path,model,skipUnresolved,freeInputs,freeOutputs)
+%   [tasks, unresolved] = parseTaskList(path, model, skipUnresolved, freeInputs, freeOutputs)
 %
 % INPUTS:
-%    path:               Tab-separated task file. The columns follow the
-%                        convention of the published lists: ID,
-%                        DESCRIPTION, SHOULD FAIL, IN, IN LB, IN UB, OUT,
-%                        OUT LB, OUT UB, EQU, EQU LB, EQU UB. Metabolites
-%                        are written as name[compartment] and several are
-%                        separated by semicolons.
-%    model:              COBRA model structure the names are resolved
-%                        against, by metabolite name and compartment rather
-%                        than by identifier.
+%   path:           Path to a tab-separated task file with columns ID,
+%                   DESCRIPTION, SHOULD FAIL, IN, IN LB, IN UB, OUT, OUT LB,
+%                   OUT UB, EQU, EQU LB, EQU UB (metabolites written as
+%                   name[compartment], separated by semicolons).
+%   model:          COBRA model structure whose metNames and compartments are
+%                   matched against the task references.
 %
 % OPTIONAL INPUTS:
-%    skipUnresolved:     Whether to drop tasks naming metabolites the model
-%                        does not have (Default: true). They can never be
-%                        performed, so keeping them only produces failures
-%                        no gap-fill could repair.
-%    freeInputs:         References, written as name[compartment], that
-%                        every task may take up whether or not it lists
-%                        them (Default: none). Published lists are often
-%                        written against a convention where something
-%                        common may always be taken up, most often oxygen,
-%                        and omit it.
-%    freeOutputs:        References that every task may produce whether or
-%                        not it lists them (Default: none). The same
-%                        omission happens on the output side with common
-%                        waste.
+%   skipUnresolved: Drop tasks referencing metabolites absent from model
+%                   (Default: true).
+%   freeInputs:     Cell array of name[compartment] references allowed as inputs
+%                   in every task (Default: {}).
+%   freeOutputs:    Cell array of name[compartment] references allowed as outputs
+%                   in every task (Default: {}).
 %
 % OUTPUTS:
-%    tasks:              Task structures from metabolicTask, as a struct
-%                        array.
-%    unresolved:         Struct array with fields taskID and references,
-%                        listing what could not be resolved against the
-%                        model.
-%
-% EXAMPLE:
-%
-%    [tasks, unresolved] = parseTaskList('metabolicTasks_Essential.txt', model);
-%    % loosen every task by letting oxygen in and water out:
-%    [tasks, ~] = parseTaskList('tasks.txt', model, true, {'O2[s]'}, {'H2O[s]'});
-%
-% NOTE:
-%    References are resolved by metabolite *name* and compartment, not by
-%    identifier, because the published lists are written against no
-%    particular namespace. Where several metabolites share a name and
-%    compartment the first is taken.
-%
-%    freeInputs and freeOutputs both loosen every task, and a loose enough
-%    task passes for the wrong reason. Check them against the list's SHOULD
-%    FAIL controls before trusting the result.
-%
-%    A metabolite written in both IN and OUT has two readings of its
-%    bounds. The rule used here is the published format's: the output's
-%    upper bound always wins, the output's lower bound wins only when it is
-%    positive, and the input's lower bound is discarded either way. So an
-%    output that merely permits production leaves the input's allowance to
-%    consume intact, and the metabolite may still flow both ways; an output
-%    that requires production replaces it. Requiring both at once is
-%    contradictory and raises an error.
+%   tasks:          Struct array of parsed tasks returned by metabolicTask.
+%   unresolved:     Struct array with fields taskID and references listing any
+%                   unmatched metabolite references.
 %
 % .. Author:
 %       - Pavan Kumar S, BioSystems Engineering and control (BiSECt) lab, IIT Madras
+%
+% .. See also: metabolicTask, checkTasks, gapfillForTasks
 
 if ~exist('skipUnresolved', 'var') || isempty(skipUnresolved)
     skipUnresolved = true;

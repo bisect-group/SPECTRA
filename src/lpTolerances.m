@@ -1,23 +1,16 @@
 function params = lpTolerances(solverTol)
-% Returns the tolerances a linear formulation needs, as solver arguments
+% Returns per-solve feasibility and optimality tolerances for solveCobraLP.
 %
 % USAGE:
-%
-%    params = lpTolerances(solverTol)
+%   params = lpTolerances(solverTol)
 %
 % OPTIONAL INPUTS:
-%    solverTol: The tolerance to ask for, applied to both the feasibility
-%               and optimality tolerances, or 'default' to return {} and
-%               leave the solver's / COBRA session's tolerances in place.
-%               (Default: 1e-9, the tightest the solvers accept)
+%   solverTol: Positive scalar applied to feasTol and optTol, or 'default' to
+%              return {} and keep active COBRA session tolerances (Default: 1e-9).
 %
 % OUTPUTS:
-%    params:    Cell array of name/value pairs to pass to solveCobraLP,
-%               as {'feasTol',t,'optTol',t}, or {} when solverTol is 'default'.
-%
-% NOTE:
-%    Delegates validation and the 1e-9 solver floor to milpTolerances and
-%    drops the integrality pair, leaving global CBT_LP_PARAMS untouched.
+%   params:    Cell array {'feasTol', t, 'optTol', t} for solveCobraLP, or {}
+%              when solverTol is 'default'.
 %
 % .. Author:
 %       - Pavan Kumar S, BioSystems Engineering and control (BiSECt) lab, IIT Madras

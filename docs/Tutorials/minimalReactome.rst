@@ -1,5 +1,5 @@
-Minimal reactomes
-=================
+Finding minimal reactomes
+=========================
 
 .. raw:: html
     :file: Tutorial_minimalReactome.html

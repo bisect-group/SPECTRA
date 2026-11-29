@@ -1,54 +1,22 @@
 function [A, b, csense] = couplingRows(model, nAux, useCoupling)
-% Returns a model's coupling constraints as rows of a solver problem
+% Extracts linear coupling constraints from a COBRA model as padded matrix rows.
 %
 % USAGE:
-%
-%    [A, b, csense] = couplingRows(model, nAux, useCoupling)
+%   [A, b, csense] = couplingRows(model, nAux, useCoupling)
 %
 % INPUTS:
-%    model:   COBRA model structure. Coupling constraints live in the
-%             fields C (one row per constraint, one column per reaction),
-%             d (the right-hand side) and dsense (its direction, as 'L',
-%             'G' or 'E' per row).
-%    nAux:    Number of auxiliary variables the problem carries after the
-%             fluxes, so that the rows can be padded to its width.
-%             (Default: 0)
-%    useCoupling: Whether to return the constraints at all. False gives no
-%             rows, so the problem is built from S, lb and ub alone.
-%             (Default: false)
+%   model:       COBRA model structure with optional coupling fields C, d, dsense.
+%
+% OPTIONAL INPUTS:
+%   nAux:        Number of auxiliary variables appended after the n flux columns
+%                (Default: 0).
+%   useCoupling: Whether to include model.C, d, dsense rows (Default: false).
 %
 % OUTPUTS:
-%    A:       The coupling rows, [C, 0], as a sparse matrix of nCtrs rows
-%             and numel(model.rxns)+nAux columns. Empty with the right
-%             width for a model that has no coupling constraints.
-%    b:       Their right-hand side.
-%    csense:  Their direction, one character per row.
-%
-% NOTE:
-%    Every formulation in SPECTRA builds its own problem out of model.S,
-%    so a constraint that is not in S is not in the problem unless it is
-%    added here.
-%
-%    Off by default, because flux consistency and the extractions built on
-%    it are conventionally defined over the stoichiometry alone - which is
-%    what fastcc, FASTCORE, FASTERCC and swiftcore all answer, and what a
-%    comparison against them has to answer too. A coupling constraint is a
-%    modelling device rather than stoichiometry, so a reaction blocked only
-%    by one is not blocked in the network; it is blocked in that
-%    parameterisation.
-%
-%    Switch it on when the parameterisation is the point. A community model
-%    ties each unit's reactions to its own anchor through C, and an
-%    extraction that ignores C is free to run a unit's metabolism while the
-%    unit is not growing, which is the whole thing the coupling forbids:
-%    gapfillCommunity and minimalMicrobiome therefore ask for it. Switch it
-%    on, too, whenever the answer has to agree with optimizeCbModel on the
-%    same model, since that honours C always. On a toy community whose
-%    consumer cannot grow, FBA puts a transport's range at [-0.01, 0] while
-%    a check ignoring C reports it able to carry 0.1.
-%
-%    A model without the fields, which is every model that has never been
-%    through coupleRxnList2Rxn, gives no rows either way.
+%   A:           Sparse matrix [C, 0] of size (nCtrs x (n + nAux)), or empty
+%                (0 x (n + nAux)) when useCoupling is false or model.C is absent.
+%   b:           Right-hand side column vector (nCtrs x 1).
+%   csense:      Constraint sense column vector ('L', 'G', or 'E' per row).
 %
 % .. Author:
 %       - Pavan Kumar S, BioSystems Engineering and control (BiSECt) lab, IIT Madras

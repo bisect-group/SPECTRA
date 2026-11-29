@@ -1,9 +1,11 @@
 function [reacInd, x, stat, nLPs] = optimBiomass(model, direction, weights, tol, steadyState, useCoupling, solverTol, inclusionCutoff)
+% Extracts a subnetwork maximizing weighted objective flux minus weighted non-objective flux.
+%
 % USAGE:
 %   [reacInd, x, stat, nLPs] = optimBiomass(model, direction, weights, tol, steadyState, useCoupling, solverTol, inclusionCutoff)
 %
 % INPUTS:
-%   model:           COBRA model structure (model.c ~= 0 identifies biomass/objective reactions).
+%   model:           COBRA model structure (model.c ~= 0 identifies objective reactions).
 %   direction:       Vector of length n with entries in {-1, 0, 1} specifying
 %                    pinned core reaction directions (0 for free reactions).
 %   weights:         Non-negative reaction weights (n x 1): rewards flux on
@@ -16,13 +18,14 @@ function [reacInd, x, stat, nLPs] = optimBiomass(model, direction, weights, tol,
 % OPTIONAL INPUTS:
 %   useCoupling:     Honor coupling constraints model.C, d, dsense (Default: false).
 %   solverTol:       LP feasibility and optimality tolerance, or 'default' (Default: 1e-9).
-%   inclusionCutoff: Minimum absolute flux to retain a non-core reaction (Default: derived).
+%   inclusionCutoff: Minimum absolute flux to retain a non-core reaction
+%                    (Default: derived from (tol, solverTol)).
 %
 % OUTPUTS:
 %   reacInd:         Logical mask of reactions retained in the extracted model.
 %   x:               Flux solution vector (n x 1).
 %   stat:            LP solver status (1 = optimal).
-%   nLPs:            Number of LPs solved.
+%   nLPs:            Number of LPs solved (including support certification).
 %
 % .. Author:
 %       - Pavan Kumar S, BioSystems Engineering and control (BiSECt) lab, IIT Madras

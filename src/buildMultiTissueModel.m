@@ -1,71 +1,30 @@
 function body = buildMultiTissueModel(model, tissues, pools, environment, varargin)
-% Replicates one model across tissues and joins them into one network
+% Replicates a reference model (or joins per-tissue models) across interconnected tissue pools.
 %
 % USAGE:
-%
-%    body = buildMultiTissueModel(model, tissues, pools, environment, varargin)
+%   body = buildMultiTissueModel(model, tissues, pools, environment, varargin)
 %
 % INPUTS:
-%    model:              The reference network every tissue starts from,
-%                        typically a human genome-scale reconstruction. Give
-%                        one COBRA model structure and every tissue is a
-%                        copy of it, which is the usual case: what then
-%                        distinguishes the tissues is their bounds, their
-%                        core reactions and which pool they reach. Give a
-%                        cell array of one model per tissue, in the order of
-%                        tissues, when the tissues are genuinely different
-%                        networks.
-%    tissues:            Cell array of the tissue names, which become the
-%                        tag on every reaction and metabolite.
-%    pools:              Struct array with fields name and units, saying
-%                        which tissues meet in each pool. A pool with no
-%                        tissue of its own - blood, say - is simply a name
-%                        that appears here and not in tissues.
-%    environment:        Cell array of the pools that reach the
-%                        environment. Usually just the blood.
+%   model:           Single reference COBRA model replicated across all tissues,
+%                    or cell array of one COBRA model per tissue in order.
+%   tissues:         Cell array of unique tissue names (used as '__<tissue>' tags).
+%   pools:           Struct array with fields name and units specifying which
+%                    tissues connect to each shared pool (e.g. blood, lumen).
+%   environment:     Cell array of pool names carrying boundary exchange reactions.
 %
-% OPTIONAL INPUTS (name/value pairs):
-%    anchorReactions:    The reaction each tissue's coupling gates on, as
-%                        named in model: a char to use the same one for
-%                        every tissue, or a cell array of one per tissue in
-%                        the order of tissues. A tissue is rarely growing,
-%                        so this is usually a maintenance or demand reaction
-%                        rather than biomass, and it has to be said rather
-%                        than guessed. (Default: each model's objective,
-%                        else a reaction named biomass*)
-%    varargin:           Everything else is passed to buildCommunityModel,
-%                        which documents it.
+% OPTIONAL INPUTS:
+%   anchorReactions: Anchor reaction ID(s) for tissue coupling: a single char
+%                    applied to every tissue or a cell array matching tissues
+%                    (Default: each model's single objective reaction, or biomass*).
+%   varargin:        Additional name/value pairs forwarded to buildCommunityModel.
 %
 % OUTPUTS:
-%    body:               Struct describing the joined model, exactly as
-%                        buildCommunityModel returns it. The tissues are
-%                        reported in its organisms field.
-%
-% EXAMPLE:
-%
-%    ::
-%
-%        recon = readCbModel('Recon3D.mat');
-%        pools = struct('name', {'blood', 'gut'}, ...
-%                       'units', {{'liver','muscle','intestine'}, ...
-%                                 {'intestine'}});
-%        body = buildMultiTissueModel(recon, ...
-%            {'liver','muscle','intestine'}, pools, {'blood'}, ...
-%            'anchorReactions', 'biomass_maintenance', ...
-%            'poolMedium', medium);
-%
-% NOTE:
-%    Nothing in the construction distinguishes a tissue from an organism, so
-%    this is buildCommunityModel with the replication done for you. Every
-%    tissue is a copy of the same network, so what distinguishes them is
-%    their bounds, their core reactions and which pool they can reach. The
-%    copies are made here rather than by the caller because the reference
-%    model is usually large and copying it correctly matters.
+%   body:            Community structure describing the joined multi-tissue model.
 %
 % .. Author:
 %       - Pavan Kumar S, BioSystems Engineering and control (BiSECt) lab, IIT Madras
 %
-% .. See also: buildCommunityModel
+% .. See also: buildCommunityModel, communityDecompose
 
 if nargin < 4
     error('buildMultiTissueModel:tooFewArguments', ...

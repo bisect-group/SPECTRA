@@ -1,102 +1,69 @@
 # Community gap-filling
 
-A draft reconstruction usually cannot do everything the organism can, and gap-filling borrows the smallest useful set of reactions from a universal model to close the gap. Done one organism at a time, that is Tutorial_gapfillForGrowth.
+Draft metabolic reconstructions often lack reactions needed for growth in isolation. When multiple draft reconstructions are gap-filled jointly inside a shared environment, metabolic cross-feeding can satisfy auxotrophies that would otherwise require adding intracellular or uptake reactions to individual members. gapfillCommunity repairs all units of a community model simultaneously by assigning zero cost to draft reactions and unit cost (by default) to candidate database reactions while requiring each unit's anchor reaction to carry flux.
 
-Done for a whole community at once, something changes. A gap in one member can be closed by another member's secretion instead of by a new reaction. The community result is therefore the smaller one, and sometimes dramatically so: a member that would have had to invent a whole uptake pathway on its own may need nothing at all once it is sitting next to something that feeds it.
-
-That is what gapfillCommunity does. It is the same machinery as every other extraction in the package, pointed at a joined model: what a unit already has costs nothing, what only its database has costs one, and the solver is asked for the cheapest network in which every unit's anchor still carries flux.
-
-## Setting up
+## Setup
 
 ```
-initCobraToolbox(false)
-changeCobraSolver('gurobi','all',0);
-% Assumes this live script is run from docs/Tutorials; edit if not.
+global CBTDIR
+if isempty(CBTDIR)
+    initCobraToolbox(false);
+end
+changeCobraSolver('gurobi', 'all', 0);
 spectraRoot = fileparts(fileparts(pwd));
-addpath(genpath(fullfile(spectraRoot,'src')));
+if exist(fullfile(spectraRoot, 'src'), 'dir')
+    addpath(genpath(fullfile(spectraRoot, 'src')));
+end
 ```
 
-## Two drafts that need each other
+## Two drafts that complement each other
 
-Both drafts are the E. coli core model with something taken out. The first cannot take up glucose; the second cannot touch acetate.
+Construct two gapped drafts from the E. coli core model: draft A lacks glucose uptake ('GLCpts'), and draft B lacks acetate transport and fermentation ('ACt2r', 'ACKr', 'PTAr'). Place both in an aerobic minimal medium where glucose is the sole supplied carbon source:
 
 ```
 core = readCbModel('ecoli_core_model.mat');
 draftA = removeRxns(core, {'GLCpts'}, 'metFlag', false);
-draftB = removeRxns(core, {'ACt2r','ACKr','PTAr'}, 'metFlag', false);
+draftB = removeRxns(core, {'ACt2r', 'ACKr', 'PTAr'}, 'metFlag', false);
 
-fprintf('core %d reactions; draft A %d; draft B %d\n', ...
+fprintf('Reference: %d reactions | Draft A: %d | Draft B: %d\n', ...
     numel(core.rxns), numel(draftA.rxns), numel(draftB.rxns));
-```
 
-```
-% core 95 reactions; draft A 94; draft B 92
-```
-
-The medium is aerobic minimal glucose. Glucose is the only carbon source, which is the point: A cannot eat it.
-
-```
-SALTS = {'pi[e]','h2o[e]','h[e]','nh4[e]','o2[e]','co2[e]'};
+SALTS = {'pi[e]', 'h2o[e]', 'h[e]', 'nh4[e]', 'o2[e]', 'co2[e]'};
 mets = [SALTS, {'glc-D[e]'}];
-lbs  = num2cell([-1000*ones(1,numel(SALTS)), -10]);
-ubs  = num2cell(1000*ones(1,numel(mets)));
-medium = struct('met', mets, 'lb', lbs, 'ub', ubs);
+medium = struct('met', mets, ...
+    'lb', num2cell([-1000 * ones(1, numel(SALTS)), -10]), ...
+    'ub', num2cell(1000 * ones(1, numel(mets))));
 ```
 
-## Each unit holds its own database
+## Building a community with candidate databases
 
-Pass databases and each unit holds the whole universal model, bounded by its own reconstruction where the two agree. The reactions only the database has are the candidates to be filled in; the ones the draft already had are free.
+Pass 'databases', core to buildCommunityModel so each unit contains the full reference reaction set while recording which reactions are missing candidates in community.databaseReactions:
 
 ```
-community = buildCommunityModel({draftA, draftB}, {'A','B'}, ...
+community = buildCommunityModel({draftA, draftB}, {'A', 'B'}, ...
     'databases', core, 'poolMedium', medium, 'check', false);
 
-fprintf('%d reactions over %d metabolites, %d community exchanges\n', ...
+fprintf('Community: %d reactions, %d metabolites, %d pool exchanges\n', ...
     numel(community.model.rxns), numel(community.model.mets), ...
     numel(community.communityExchanges));
-fprintf('candidates: A %d (%s), B %d (%s)\n', ...
-    numel(community.databaseReactions{1}), strjoin(community.databaseReactions{1}',','), ...
-    numel(community.databaseReactions{2}), strjoin(community.databaseReactions{2}',','));
+fprintf('Candidates -> A: {%s}, B: {%s}\n', ...
+    strjoin(community.databaseReactions{1}', ', '), ...
+    strjoin(community.databaseReactions{2}', ', '));
 ```
 
-```
-% 210 reactions over 164 metabolites, 20 community exchanges
-% candidates: A 1 (GLCpts), B 3 (ACKr,ACt2r,PTAr)
-```
+## Joint community gap-filling vs. isolated gap-filling
 
-Each unit carries the core model's 95 reactions less its own exchanges, plus a transport into the pool for each of the 20 exchangeable metabolites. Only the reactions missing from a draft are candidates, because everything else is already there and costs nothing.
-
-## Filling them together
+Run gapfillCommunity on the two-member community and verify FBA growth:
 
 ```
 joint = gapfillCommunity(community, 'seed', 1);
-disp(joint.summary)
-```
+disp(joint.summary);
 
-```
-% gapfillCommunity: 190 of 210 reactions can carry flux in this community.
-% gapfillCommunity: filling 2 units with minNetMILP; 20 candidate reactions, 2 core.
-% 177 reactions across 2 units; 0 added, 2 core required.
-%   A                0 added
-%   B                0 added
-```
-
-Nothing was added at all, and both units grow:
-
-```
 grown = optimizeCbModel(joint.community.model);
-fprintf('the filled community grows at %.4g\n', grown.f);
+fprintf('Filled community total growth: %.4g\n', grown.f);
 ```
 
-```
-% the filled community grows at 0.831
-```
-
-A is living on what B secretes. It never needed a glucose transporter; it needed a neighbour.
-
-## The same drafts, filled alone
-
-Build each as a community of one and fill it the same way. Nothing else changes: same medium, same database, same formulation.
+Zero database reactions are added: unit B consumes glucose and secretes cross-fed intermediates that sustain unit A. Compare this with gap-filling each draft in isolation under the identical medium and reference database:
 
 ```
 for pair = {{'A', draftA}, {'B', draftB}}
@@ -104,80 +71,51 @@ for pair = {{'A', draftA}, {'B', draftB}}
     solo = buildCommunityModel(pair{1}(2), {name}, 'databases', core, ...
         'poolMedium', medium, 'check', false);
     alone = gapfillCommunity(solo, 'seed', 1);
-    fprintf('%s alone added %d: %s\n', name, numel(alone.added{1}), ...
-        strjoin(alone.added{1}', ', '));
+    fprintf('%s gap-filled alone -> added %d: {%s}\n', ...
+        name, numel(alone.added{1}), strjoin(alone.added{1}', ', '));
 end
 ```
 
-```
-% A alone added 1: GLCpts
-% B alone added 0:
-```
+In isolation, unit A must add 'GLCpts' to grow on glucose; in the community, cross-feeding eliminates that addition.
 
-There is the whole claim in one line. A on its own has to invent glucose uptake; A in the community does not. B was never in trouble either way, which is why it is the one doing the feeding.
+## Controlling anchors, core reactions, draft retention, and weights
 
-## Anchors are core by default
-
-Every unit's anchor is required, which is what makes every unit grow rather than only the ones that happen to be cheapest to keep. Turn it off and the solver will happily satisfy the medium with whichever subset costs least.
+By default ('anchorsAreCore', true), every unit's biomass anchor is required to carry at least tol of flux. Additional community reactions can be forced via 'coreRxns'; idle draft reactions can be pruned by setting 'keepDraft', false; and sequence-based reaction costs can be supplied via 'weights':
 
 ```
-% unanchored = gapfillCommunity(community, 'anchorsAreCore', false);
+withExtraCore = gapfillCommunity(community, 'coreRxns', {'CYTBD__A', 'CYTBD__B'}, 'seed', 1);
+leanLP = gapfillCommunity(community, 'keepDraft', false, 'probType', 'minNetLP', 'seed', 1);
+
+evidence = struct('rxn', {'GLCpts__A', 'ACt2r__B'}, 'weight', {0.1, 10});
+steered = gapfillCommunity(community, 'weights', evidence, 'seed', 1);
+
+fprintf('keepDraft = true:  %d reactions | keepDraft = false (minNetLP): %d reactions\n', ...
+    numel(withExtraCore.community.model.rxns), numel(leanLP.community.model.rxns));
+fprintf('Weighted additions for A: {%s}\n', strjoin(steered.added{1}', ', '));
 ```
 
-Further reactions can be required by name, tagged as the community model tags them:
+## Decomposing the filled community and inspecting coupling
 
-```
-% held = gapfillCommunity(community, 'coreRxns', {'ACt2r__A','CYTBD__B'});
-```
-
-## Keeping the draft
-
-By default every reaction a unit already had is kept, whether or not the solution uses it. That is what separates gap-filling from extraction: the formulation returns the smallest network meeting the requirement, which would otherwise throw away parts of the draft that carry no flux under this one medium.
-
-```
-% lean = gapfillCommunity(community, 'keepDraft', false, 'probType', 'minNetLP');
-```
-
-Under minNetMILP this makes little difference, because a reaction that costs nothing gets no binary and so nothing is deciding whether to keep it. Under minNetLP, which decides by flux, it matters.
-
-## Weights, and where evidence goes
-
-What a reaction costs is what steers the result, and weights are where sequence evidence enters: a reaction the organism's genome supports should cost less than one it does not.
-
-```
-% evidence = struct('rxn', {'GLCpts__A','ACt2r__B'}, 'weight', {0.1, 10});
-% steered = gapfillCommunity(community, 'weights', evidence);
-```
-
-A weight of zero makes a reaction free; a large weight all but rules it out. Weights are applied last, so they override both the draft and the pool transports.
-
-## Taking the result apart
-
-The filled community is still a community. communityDecompose splits it back into models that stand on their own, with the tags stripped and an exchange wherever the unit met a pool, so the rates it was held to in the community survive the split.
+communityDecompose splits a filled community back into standalone COBRA models with unit suffixes removed and pool transports converted back into individual boundary exchanges:
 
 ```
 units = communityDecompose(joint.community);
 for k = 1:numel(units)
-    fprintf('%s: %d reactions, %d metabolites\n', units(k).name, ...
+    fprintf('Unit %s: %d reactions, %d metabolites\n', units(k).name, ...
         numel(units(k).model.rxns), numel(units(k).model.mets));
 end
 ```
 
-```
-% A: 86 reactions, 68 metabolites
-% B: 84 reactions, 66 metabolites
-```
-
-## A caution about coupling
-
-buildCommunityModel ties each unit's reactions to its own anchor, and gapfillCommunity asks the formulations to apply that coupling. It is not their default: flux consistency and the extractions built on it are conventionally defined over the stoichiometry alone, which is what a comparison against fastcc or FASTERCC has to answer, so couplingRows is off unless a caller passes useCoupling. Here the parameterisation is exactly the point, so it is on.
-
-The consequence to know about is that a unit whose anchor cannot carry flux has every one of its reactions pinned to couplingThreshold, which is 0.01 by default. If a fill comes back refusing to force flux through a unit, look at couplingSummary before looking at the formulation.
+gapfillCommunity enforces model.C coupling constraints automatically so non-growing units cannot cross-feed above couplingThreshold. Use couplingSummary to inspect each unit's anchor capacity if a community gap-fill is unexpectedly constrained:
 
 ```
-% disp(couplingSummary(community))
+disp(couplingSummary(joint.community));
 ```
 
 ## See also
 
-Tutorial_community, for how the joined model is built. Tutorial_gapfillForGrowth and Tutorial_gapfillForTasks, for filling one model at a time. Tutorial_minimalMicrobiome, for the opposite operation on a community: taking members away rather than adding reactions. The functions used here are gapfillCommunity, buildCommunityModel, communityDecompose and couplingSummary.
+Tutorial_community: constructing and parameterizing community models.
+
+Tutorial_gapfillForGrowth: single-organism gap-filling across growth media.
+
+Tutorial_minimalMicrobiome: finding minimal functional subsets of community organisms.

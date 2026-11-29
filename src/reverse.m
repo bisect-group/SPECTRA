@@ -1,24 +1,24 @@
 function [flux,z] = reverse(model,core,tol,steadyState,useCoupling,solverTol,objWeights)
+% Solves the reverse LP, driving reversible target reactions towards -tol.
+%
 % USAGE:
-%   [flux,z] = reverse(model,core,tol,steadyState,useCoupling,solverTol,objWeights)
+%   [flux, z] = reverse(model, core, tol, steadyState, useCoupling, solverTol, objWeights)
 %
 % INPUTS:
-%    model:       COBRA model structure.
-%    core:        A binary vector indicating whether a core or non-core reaction
-%    tol:         tolerance level (minimum absolute flux that has to be carried
-%                 by a reaction for it to be defined as consistent)
-%    steadyState: Boolean value indicating whether to assume steady state
-%                 condition (S.v = 0) or accumulation condition (S.v >= 0)
+%   model:       COBRA model structure (with reverse-only reactions oriented forward).
+%   core:        Logical or binary vector marking candidate reactions to test.
+%   tol:         Target flux magnitude threshold.
+%   steadyState: 1 for stoichiometric steady state (S*v = 0),
+%                0 for topological accumulation (S*v >= 0).
 %
 % OPTIONAL INPUTS:
-%    useCoupling: Whether to apply coupling constraints (Default: false)
-%    solverTol:   Feasibility and optimality tolerance for solveCobraLP (Default: 1e-9)
-%    objWeights:  Full n x 1 vector of positive objective weights to reuse
-%                 across forward and reverse LPs within the same iteration
+%   useCoupling: Honor linear coupling constraints model.C, d, dsense (Default: false).
+%   solverTol:   LP feasibility and optimality tolerance, or 'default' (Default: 1e-9).
+%   objWeights:  Vector (n x 1) of positive objective weights shared with forward/forwardcc.
 %
 % OUTPUTS:
-%    flux:  Flux through the reactions in the COBRA model
-%    z:     Solution for the decision variables
+%   flux:        Reaction flux vector (n x 1), or NaN on non-optimal termination.
+%   z:           Auxiliary variable values for reversible target reactions.
 %
 % .. Author:
 %       - Pavan Kumar S, BioSystems Engineering and control (BiSECt) lab, IIT Madras

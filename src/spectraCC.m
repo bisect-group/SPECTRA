@@ -1,48 +1,31 @@
 function [ConsReacIDS,LPS] = spectraCC(model,tol,consistencyType,seed,detectionCutoff,useCoupling,solverTol)
+% Identifies flux-consistent reactions in a metabolic model.
+%
 % USAGE:
-% [ConsReacIDS,LPS] = spectraCC(model,tol,consistencyType,seed,detectionCutoff,useCoupling,solverTol)
+%   [ConsReacIDS, LPS] = spectraCC(model, tol, consistencyType, seed, detectionCutoff, useCoupling, solverTol)
 %
 % INPUTS:
-%    model: COBRA model structure.
-% 
+%   model:           COBRA model structure.
+%
 % OPTIONAL INPUTS:
-%    tol:             Tolerance level (minimum absolute flux that has to be carried
-%                     by a reaction for it to be defined as consistent).
-%                     (Default: 1e-4)
-%    consistencyType: Type of consistency check to make. 'stoichiometry'
-%                     assumes steadystate condition and 'topology' assumes accumulation
-%                     condition. (Default: 'stoichiometry')
-%    seed:            Seed for the random objective coefficients, making the
-%                     result reproducible across runs. Leave it out to draw
-%                     them unseeded, as every earlier version of this
-%                     function did. (Default: none)
-%    detectionCutoff: Absolute flux at which a reaction counts as carrying
-%                     flux. (Default: 0.99*tol, the value this function used
-%                     before it was an argument). Pass the solver's feasTol
-%                     instead to count any nonzero flux, which is what
-%                     fastcc does. It is last in the argument list so that
-%                     calls written against the earlier signature keep
-%                     working.
-%    useCoupling:     Whether to apply the model's coupling constraints (the C, d
-%                     and dsense fields that coupleRxnList2Rxn writes). Off by
-%                     default: flux consistency and the extractions built on it are
-%                     conventionally defined over the stoichiometry alone, which is
-%                     what fastcc, FASTCORE and FASTERCC answer and what a comparison
-%                     against them has to answer too. Switch it on when the
-%                     parameterisation is the point - a community model, where a unit
-%                     that cannot grow must not be able to run its metabolism either -
-%                     or when the answer has to agree with optimizeCbModel on the same
-%                     model, since that honours C always. (Default: false)
-%    solverTol:       Feasibility and optimality tolerances passed to each LP
-%                     solve, or 'default' to leave the solver's / COBRA
-%                     session's tolerances in place (recommended for severely
-%                     ill-scaled forced-flux models such as Harvey).
-%                     (Default: 1e-9, the tightest the solvers accept)
+%   tol:             Target minimum absolute flux driven by the forward and
+%                    reverse consistency LPs (Default: 1e-4).
+%   consistencyType: 'stoichiometry' for steady state (S*v = 0, default) or
+%                    'topology' for metabolic accumulation (S*v >= 0).
+%   seed:            RNG seed for reproducible random LP objective weights
+%                    (Default: []).
+%   detectionCutoff: Minimum absolute flux at which a reaction is marked
+%                    consistent (Default: 0.99*tol). Pass the active solver
+%                    feasibility tolerance to count any nonzero flux.
+%   useCoupling:     Honor linear coupling constraints model.C, d, dsense
+%                    (Default: false).
+%   solverTol:       LP feasibility and optimality tolerance passed per solve,
+%                    or 'default' to keep active COBRA session tolerances
+%                    (Default: 1e-9).
 %
 % OUTPUTS:
-%    ConsReacIDS: Reaction IDs corresponding to reactions in the input
-%                 model that are consistent/unblocked
-%    LPS:         Number of LPs solved to get the consistent reaction IDs
+%   ConsReacIDS:     Indices of flux-consistent reactions in model.rxns.
+%   LPS:             Total number of LPs solved.
 %
 % .. Author:
 %       - Pavan Kumar S, BioSystems Engineering and control (BiSECt) lab, IIT Madras

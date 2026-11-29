@@ -1,15 +1,11 @@
 Tutorials
 =========
 
-Each tutorial is a MATLAB live script. The ``.mlx`` files in this directory
-are runnable as they stand: open one in MATLAB and step through it.
-
-Start with :doc:`consistency`, which every other routine depends on, then
-:doc:`extraction`. The rest can be read in any order, except that
-:doc:`multiTissue`, :doc:`gapfillCommunity` and :doc:`minimalMicrobiome`
-all assume :doc:`community`.
-
-Contents:
+Every tutorial is a self-contained MATLAB Live Script (``.mlx``) accompanied by
+its executed HTML output. Open any ``.mlx`` file in ``docs/Tutorials`` in a
+fresh MATLAB session and run it from top to bottom—each tutorial initializes
+its own path, loads or builds its own models, defines all inputs explicitly,
+and verifies its outputs.
 
 .. toctree::
    :maxdepth: 2
@@ -20,8 +16,8 @@ Contents:
    formulations
    gapfillForGrowth
    gapfillForTasks
+   minimalReactome
    community
-   multiTissue
    gapfillCommunity
    minimalMicrobiome
-   minimalReactome
+   multiTissue

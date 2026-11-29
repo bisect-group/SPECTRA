@@ -5,161 +5,163 @@
 .CodeBlock { background-color: #F5F5F5; margin: 10px 0 10px 0; }
 .S3 { border-left: 1px solid rgb(217, 217, 217); border-right: 1px solid rgb(217, 217, 217); border-top: 1px solid rgb(217, 217, 217); border-bottom: 0px none rgb(33, 33, 33); border-radius: 4px 4px 0px 0px; padding: 6px 45px 0px 13px; line-height: 18.004px; min-height: 0px; white-space: nowrap; color: rgb(33, 33, 33); font-family: Menlo, Monaco, Consolas, "Courier New", monospace; font-size: 14px;  }
 .S4 { border-left: 1px solid rgb(217, 217, 217); border-right: 1px solid rgb(217, 217, 217); border-top: 0px none rgb(33, 33, 33); border-bottom: 0px none rgb(33, 33, 33); border-radius: 0px; padding: 0px 45px 0px 13px; line-height: 18.004px; min-height: 0px; white-space: nowrap; color: rgb(33, 33, 33); font-family: Menlo, Monaco, Consolas, "Courier New", monospace; font-size: 14px;  }
-.S5 { border-left: 1px solid rgb(217, 217, 217); border-right: 1px solid rgb(217, 217, 217); border-top: 0px none rgb(33, 33, 33); border-bottom: 1px solid rgb(217, 217, 217); border-radius: 0px 0px 4px 4px; padding: 0px 45px 4px 13px; line-height: 18.004px; min-height: 0px; white-space: nowrap; color: rgb(33, 33, 33); font-family: Menlo, Monaco, Consolas, "Courier New", monospace; font-size: 14px;  }
-.S6 { margin: 10px 10px 9px 4px; padding: 0px; line-height: 21px; min-height: 0px; white-space: pre-wrap; color: rgb(33, 33, 33); font-family: Helvetica, Arial, sans-serif; font-style: normal; font-size: 14px; font-weight: 400; text-align: left;  }
-.S7 { border-left: 1px solid rgb(217, 217, 217); border-right: 1px solid rgb(217, 217, 217); border-top: 1px solid rgb(217, 217, 217); border-bottom: 1px solid rgb(217, 217, 217); border-radius: 4px; padding: 6px 45px 4px 13px; line-height: 18.004px; min-height: 0px; white-space: nowrap; color: rgb(33, 33, 33); font-family: Menlo, Monaco, Consolas, "Courier New", monospace; font-size: 14px;  }</style></head><body><div class = rtcContent><h1  class = 'S0'><span>Gap-filling towards metabolic tasks</span></h1><div  class = 'S1'><span>A metabolic task states something a network must be able to do: take up these metabolites, produce those, carry flux through this reaction. This tutorial fills the gaps in a draft until it can perform a list of them.</span></div><div  class = 'S1'><span>Tasks are a stricter requirement than growth, and a more informative one. A model can grow while being unable to make half the amino acids; a task list says so.</span></div><h2  class = 'S2'><span>The idea</span></h2><div  class = 'S1'><span>Requiring a model to perform a task is difficult to express as a constraint. Requiring it to contain a reaction is exactly what spectraME already does.</span></div><div  class = 'S1'><span>So: compute, for each task, the reactions without which it becomes infeasible, and hand their union to the extraction as the core set. That is the step essentialReactionsForTasks performs.</span></div><div  class = 'S1'><span>It is a necessary condition rather than a sufficient one. A task with two alternative routes has no essential reactions at all, since either route can be removed on its own, so forcing the essential set does not guarantee the task survives. It carries most of the weight cheaply, and the repair pass picks up the rest.</span></div><h2  class = 'S2'><span>Setting up</span></h2><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S3'><span style="white-space: pre"><span >initCobraToolbox(false)</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >changeCobraSolver(</span><span style="color: #a709f5;">'gurobi'</span><span >,</span><span style="color: #a709f5;">'all'</span><span >,0);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span style="color: #008013;">% Assumes this live script is run from docs/Tutorials; edit if not.</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >spectraRoot = fileparts(fileparts(pwd));</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >addpath(genpath(fullfile(spectraRoot,</span><span style="color: #a709f5;">'src'</span><span >)));</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'>&nbsp;</div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >model = readCbModel(</span><span style="color: #a709f5;">'ecoli_core_model.mat'</span><span >);</span></span></div></div><div class="inlineWrapper"><div  class = 'S5'><span style="white-space: pre"><span >universal = model;</span></span></div></div></div><h2  class = 'S2'><span>Writing a task</span></h2><div  class = 'S1'><span>A task is built from the metabolites it may take up, the ones it may produce, and any reactions it adds for the duration of the check.</span></div><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S3'><span style="white-space: pre"><span >hydrolysis = taskEquation({</span><span style="color: #a709f5;">'atp[c]'</span><span >,</span><span style="color: #a709f5;">'h2o[c]'</span><span >,</span><span style="color: #a709f5;">'adp[c]'</span><span >,</span><span style="color: #a709f5;">'pi[c]'</span><span >,</span><span style="color: #a709f5;">'h[c]'</span><span >}, </span><span style="color: #0e00ff;">...</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >                          [-1 -1 1 1 1], [1 1000]);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'>&nbsp;</div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >AER = {</span><span style="color: #a709f5;">'glc-D[e]'</span><span >,</span><span style="color: #a709f5;">'o2[e]'</span><span >,</span><span style="color: #a709f5;">'pi[e]'</span><span >,</span><span style="color: #a709f5;">'h2o[e]'</span><span >,</span><span style="color: #a709f5;">'h[e]'</span><span >};</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >OUT = {</span><span style="color: #a709f5;">'co2[e]'</span><span >,</span><span style="color: #a709f5;">'h2o[e]'</span><span >,</span><span style="color: #a709f5;">'h[e]'</span><span >,</span><span style="color: #a709f5;">'ac[e]'</span><span >,</span><span style="color: #a709f5;">'etoh[e]'</span><span >,</span><span style="color: #a709f5;">'for[e]'</span><span >};</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'>&nbsp;</div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >t1 = metabolicTask(</span><span style="color: #a709f5;">'atp_aerobic'</span><span >, </span><span style="color: #a709f5;">'inputs'</span><span >, AER, </span><span style="color: #a709f5;">'outputs'</span><span >, OUT, </span><span style="color: #0e00ff;">...</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >                   </span><span style="color: #a709f5;">'equations'</span><span >, hydrolysis);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >t2 = metabolicTask(</span><span style="color: #a709f5;">'atp_anaerobic'</span><span >, </span><span style="color: #a709f5;">'inputs'</span><span >, AER(~strcmp(AER,</span><span style="color: #a709f5;">'o2[e]'</span><span >)), </span><span style="color: #0e00ff;">...</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >                   </span><span style="color: #a709f5;">'outputs'</span><span >, OUT, </span><span style="color: #a709f5;">'equations'</span><span >, hydrolysis);</span></span></div></div><div class="inlineWrapper"><div  class = 'S5'><span style="white-space: pre"><span >tasks = [t1; t2];</span></span></div></div></div><div  class = 'S6'><span>Two details are worth pausing on.</span></div><div  class = 'S1'><span>The equation is ATP hydrolysis, forced to run at a rate of at least 1. That is how you ask whether the network can make ATP: demand that it be spent, and it can only be spent if something regenerates it.</span></div><div  class = 'S1'><span>Bounds default to [0 1000] — allowed, never required — so a task with no positive lower bound anywhere is satisfied by the all-zero flux vector and passes trivially. metabolicTask warns when you build one.</span></div><div  class = 'S1'><span>The inputs and outputs are not exchange reactions, which is why the lower bound is 0 rather than -1000. taskConstraints adds an input as "--&gt; met" rather than as an exchange "met &lt;=&gt;", so positive flux is uptake and the bounds read as uptake rates directly.</span></div><h2  class = 'S2'><span>Check the universal model first</span></h2><div  class = 'S1'><span>Always do this before gap-filling. A task the universal model cannot perform can never be gap-filled towards, because there is nothing to add that would help, and it will sit in the results as a permanent failure.</span></div><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S7'><span style="white-space: pre"><span >checkTasks(universal, tasks);</span></span></div></div></div><div  class = 'S6'><span>gapfillForTasks checks anyway and skips what it cannot use, with a warning. Checking first tells you whether the list or the model is at fault.</span></div><h2  class = 'S2'><span>The essential reactions</span></h2><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S7'><span style="white-space: pre"><span >[core, perTask] = essentialReactionsForTasks(universal, tasks);</span></span></div></div></div><div  class = 'S6'><span>Only a reaction carrying flux in some feasible solution can be essential: if a solution leaves it at zero, fixing it to zero keeps that solution available. The search therefore starts from the reactions one solution uses and shrinks that set by repeatedly minimising total flux, which rules out in a single LP every reaction another route can avoid. Only the survivors are tested one at a time, which is the expensive part.</span></div><div  class = 'S1'><span>The spread between tasks is informative. Aerobic ATP production usually has very few essential reactions, because almost every step has an alternative; anaerobic ATP has many more, because fermentation is a narrow path. A task with none is a task the core set cannot speak for.</span></div><h2  class = 'S2'><span>A draft with gaps</span></h2><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S3'><span style="white-space: pre"><span >knock = {</span><span style="color: #a709f5;">'CYTBD'</span><span >,</span><span style="color: #a709f5;">'ACALD'</span><span >,</span><span style="color: #a709f5;">'GLUSy'</span><span >,</span><span style="color: #a709f5;">'AKGDH'</span><span >};</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >draft = removeRxns(universal, knock, </span><span style="color: #a709f5;">'metFlag'</span><span >, false);</span></span></div></div><div class="inlineWrapper"><div  class = 'S5'><span style="white-space: pre"><span >checkTasks(draft, tasks);</span></span></div></div></div><div  class = 'S6'><span>Both tasks now fail.</span></div><h2  class = 'S2'><span>Gap-fill</span></h2><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S3'><span style="white-space: pre"><span >result = gapfillForTasks(draft, universal, tasks, 1e-3);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'>&nbsp;</div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >disp(result.summary)</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >fprintf(</span><span style="color: #a709f5;">'added: %s\n'</span><span >, strjoin(result.added', </span><span style="color: #a709f5;">', '</span><span >));</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span style="color: #008013;">% 1 reactions added to a 91-reaction draft</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span style="color: #008013;">%   performs 2 of 2 usable tasks</span></span></div></div><div class="inlineWrapper"><div  class = 'S5'><span style="white-space: pre"><span style="color: #008013;">% added: ACALD</span></span></div></div></div><div  class = 'S6'><span>One reaction restores both tasks. Three of the four removed were not needed: the network has other ways to run the TCA cycle and to make glutamate, which is the point of gap-filling towards tasks rather than towards a particular reaction list.</span></div><h2  class = 'S2'><span>The two passes</span></h2><div  class = 'S1'><span>gapfillForTasks works in two steps, and the second is why this is not just an extraction.</span></div><div  class = 'S1'><span>The core solve forces in the reactions no task can do without. That is necessary but not sufficient, for the reason given at the top: a task with alternative routes contributes nothing to the core set, so it can still fail afterwards.</span></div><div  class = 'S1'><span>The repair pass then goes task by task over whatever still fails, inside that task's own constraints, minimising the count of reactions not already present. Inside those constraints the model is already forced to perform the task, so that minimisation gives the cheapest repair directly. Repair always uses minNetMILP whatever the core solve used, because repairing one task is a small problem and counting reactions exactly is what that formulation is for.</span></div><div  class = 'S1'><span>Either pass can be turned off with coreSolve and repair, and an already-computed core set can be passed as essentialRxns to skip recomputing it.</span></div><h2  class = 'S2'><span>Reading a published task list</span></h2><div  class = 'S1'><span>Task lists are published as tab-separated files with columns ID, DESCRIPTION, SHOULD FAIL, IN, IN LB, IN UB, OUT, OUT LB, OUT UB, EQU, EQU LB, EQU UB, with metabolites written as name[compartment].</span></div><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S7'><span style="white-space: pre"><span >[tasks, unresolved] = parseTaskList(</span><span style="color: #a709f5;">'metabolicTasks_Essential.txt'</span><span >, model);</span></span></div></div></div><div  class = 'S6'><span>References resolve by metabolite name and compartment, not by identifier, because the lists are written against no particular namespace. Anything the model does not have is reported in unresolved and its task is skipped by default — it could never be performed, so keeping it only produces failures no gap-fill could repair.</span></div><div  class = 'S1'><span>Some lists are written against a convention where something common may always enter or leave and is then omitted, usually oxygen or water. freeInputs and freeOutputs let those through:</span></div><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S7'><span style="white-space: pre"><span >[tasks, ~] = parseTaskList(</span><span style="color: #a709f5;">'tasks.txt'</span><span >, model, true, {</span><span style="color: #a709f5;">'O2[s]'</span><span >}, {</span><span style="color: #a709f5;">'H2O[s]'</span><span >});</span></span></div></div></div><div  class = 'S6'><span>Both loosen every task, and a loose enough task passes for the wrong reason. Check them against the list's SHOULD FAIL controls, which are its negative controls: a model that can perform them is leaking.</span></div><h2  class = 'S2'><span>See also</span></h2><div  class = 'S1'><span>Tutorial_gapfillForGrowth, for the same idea with growth as the requirement. The functions used here are metabolicTask, taskEquation, checkTasks, essentialReactionsForTasks, gapfillForTasks and parseTaskList.</span></div>
+.S5 { border-left: 1px solid rgb(217, 217, 217); border-right: 1px solid rgb(217, 217, 217); border-top: 0px none rgb(33, 33, 33); border-bottom: 1px solid rgb(217, 217, 217); border-radius: 0px; padding: 0px 45px 4px 13px; line-height: 18.004px; min-height: 0px; white-space: nowrap; color: rgb(33, 33, 33); font-family: Menlo, Monaco, Consolas, "Courier New", monospace; font-size: 14px;  }
+.S6 { color: rgb(33, 33, 33); padding: 10px 0px 6px 17px; background: rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box; font-family: Menlo, Monaco, Consolas, "Courier New", monospace; font-size: 14px; overflow-x: hidden; line-height: 17.234px;  }
+/* Styling that is common to warnings and errors is in diagnosticOutput.css */.embeddedOutputsErrorElement {    min-height: 18px;    max-height: 550px;}
+.embeddedOutputsErrorElement .diagnosticMessage-errorType {    overflow: auto;}
+.embeddedOutputsErrorElement.inlineElement {}
+.embeddedOutputsErrorElement.rightPaneElement {}
+/* Styling that is common to warnings and errors is in diagnosticOutput.css */.embeddedOutputsWarningElement {    min-height: 18px;    max-height: 550px;}
+.embeddedOutputsWarningElement .diagnosticMessage-warningType {    overflow: auto;}
+.embeddedOutputsWarningElement.inlineElement {}
+.embeddedOutputsWarningElement.rightPaneElement {}
+/* Copyright 2015-2023 The MathWorks, Inc. *//* In this file, styles are not scoped to rtcContainer since they could be in the Dojo Tooltip */.diagnosticMessage-wrapper {    font-family: Menlo, Monaco, Consolas, "Courier New", monospace;    font-size: 12px;}
+.diagnosticMessage-wrapper.diagnosticMessage-warningType {    /*This fallback value will be used for appdesigner warnings*/    color: var(--rtc-warning-output-color, var(--mw-color-matlabWarning));}
+.diagnosticMessage-wrapper.diagnosticMessage-warningType a {    /*This fallback value will be used for appdesigner warnings*/    color: var(--rtc-warning-output-color, var(--mw-color-matlabWarning));    text-decoration: underline;}
+.rtcThemeDefaultOverride .diagnosticMessage-wrapper.diagnosticMessage-warningType,.rtcThemeDefaultOverride .diagnosticMessage-wrapper.diagnosticMessage-warningType a {    color: var(--mw-color-matlabWarning) !important;}
+.diagnosticMessage-wrapper.diagnosticMessage-errorType {    /*This fallback value will be used in appdesigner error tooltip text*/    color: var(--rtc-error-output-color, var(--mw-color-matlabErrors));}
+.diagnosticMessage-wrapper.diagnosticMessage-errorType a {    /*This fallback value will be used in appdesigner error tooltip text*/    color: var(--rtc-error-output-color, var(--mw-color-matlabErrors));    text-decoration: underline;}
+.rtcThemeDefaultOverride .diagnosticMessage-wrapper.diagnosticMessage-errorType,.rtcThemeDefaultOverride .diagnosticMessage-wrapper.diagnosticMessage-errorType a {    color: var(--mw-color-matlabErrors) !important;}
+.diagnosticMessage-wrapper .diagnosticMessage-messagePart,.diagnosticMessage-wrapper .diagnosticMessage-causePart {    white-space: pre-wrap;}
+.diagnosticMessage-wrapper .diagnosticMessage-stackPart {    white-space: pre;}
+.embeddedOutputsTextElement,.embeddedOutputsVariableStringElement {    white-space: pre;    word-wrap:  initial;    min-height: 18px;    max-height: 550px;}
+.embeddedOutputsTextElement .textElement,.embeddedOutputsVariableStringElement .textElement {    overflow: auto;}
+.textElement,.rtcDataTipElement .textElement {    padding-top: 2px;}
+.embeddedOutputsTextElement.inlineElement,.embeddedOutputsVariableStringElement.inlineElement {}
+.inlineElement .textElement {}
+.embeddedOutputsTextElement.rightPaneElement,.embeddedOutputsVariableStringElement.rightPaneElement {    min-height: 16px;}
+.rightPaneElement .textElement {    padding-top: 2px;    padding-left: 9px;}
+.S7 { margin: 10px 10px 9px 4px; padding: 0px; line-height: 21px; min-height: 0px; white-space: pre-wrap; color: rgb(33, 33, 33); font-family: Helvetica, Arial, sans-serif; font-style: normal; font-size: 14px; font-weight: 400; text-align: left;  }
+.S8 { border-left: 1px solid rgb(217, 217, 217); border-right: 1px solid rgb(217, 217, 217); border-top: 1px solid rgb(217, 217, 217); border-bottom: 1px solid rgb(217, 217, 217); border-radius: 4px 4px 0px 0px; padding: 6px 45px 4px 13px; line-height: 18.004px; min-height: 0px; white-space: nowrap; color: rgb(33, 33, 33); font-family: Menlo, Monaco, Consolas, "Courier New", monospace; font-size: 14px;  }
+.S9 { border-left: 1px solid rgb(217, 217, 217); border-right: 1px solid rgb(217, 217, 217); border-top: 1px solid rgb(217, 217, 217); border-bottom: 1px solid rgb(217, 217, 217); border-radius: 0px; padding: 6px 45px 4px 13px; line-height: 18.004px; min-height: 0px; white-space: nowrap; color: rgb(33, 33, 33); font-family: Menlo, Monaco, Consolas, "Courier New", monospace; font-size: 14px;  }
+.S10 { border-left: 1px solid rgb(217, 217, 217); border-right: 1px solid rgb(217, 217, 217); border-top: 1px solid rgb(217, 217, 217); border-bottom: 0px none rgb(33, 33, 33); border-radius: 0px; padding: 6px 45px 0px 13px; line-height: 18.004px; min-height: 0px; white-space: nowrap; color: rgb(33, 33, 33); font-family: Menlo, Monaco, Consolas, "Courier New", monospace; font-size: 14px;  }</style></head><body><div class = rtcContent><h1  class = 'S0'><span>Gap-filling towards metabolic tasks</span></h1><div  class = 'S1'><span>A metabolic task specifies a functional capability a network must support—such as regenerating ATP aerobically or anaerobically, or synthesizing an amino acid from minimal precursors. gapfillForTasks repairs a draft model by adding reactions from a universal reference model until every feasible task on a task list passes.</span></div><h2  class = 'S2'><span>Setup</span></h2><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S3'><span style="white-space: pre"><span style="color: #0e00ff;">global </span><span >CBTDIR</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span style="color: #0e00ff;">if </span><span >isempty(CBTDIR)</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >    initCobraToolbox(false);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span style="color: #0e00ff;">end</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >changeCobraSolver(</span><span style="color: #a709f5;">'gurobi'</span><span >, </span><span style="color: #a709f5;">'all'</span><span >, 0);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >spectraRoot = fileparts(fileparts(pwd));</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span style="color: #0e00ff;">if </span><span >exist(fullfile(spectraRoot, </span><span style="color: #a709f5;">'src'</span><span >), </span><span style="color: #a709f5;">'dir'</span><span >)</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >    addpath(genpath(fullfile(spectraRoot, </span><span style="color: #a709f5;">'src'</span><span >)));</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span style="color: #0e00ff;">end</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'>&nbsp;</div></div><div class="inlineWrapper outputs"><div  class = 'S5'><span style="white-space: pre"><span >universal = readCbModel(</span><span style="color: #a709f5;">'ecoli_core_model.mat'</span><span >);</span></span></div><div  class = 'S6'><div class="inlineElement eoOutputWrapper disableDefaultGestureHandling embeddedOutputsTextElement" uid="9A241EAF" prevent-scroll="true" data-testid="output_0" tabindex="-1" style="width: 1145px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;"><div class="textElement eoOutputContent" tabindex="-1" data-previous-available-width="1108" data-previous-scroll-height="17" data-hashorizontaloverflow="false" style="max-height: 261px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;">Each model.subSystems{x} is a character array, and this format is retained.</div></div></div></div></div><h2  class = 'S2'><span>Building and checking metabolic tasks</span></h2><div  class = 'S1'><span>Build tasks with metabolicTask and taskEquation. When a task is checked via taskConstraints, all existing boundary exchanges on the model are closed, supply (--&gt; met) and sink (met --&gt;) reactions are opened for the task's inputs and outputs with non-negative rate bounds ([0, 1000] by default), and equations are added temporarily. At least one output or equation must carry a positive lower bound so the zero-flux vector cannot satisfy the task trivially.</span></div><div  class = 'S1'><span>Here we define aerobic ATP regeneration, anaerobic ATP regeneration, and a negative control (shouldFail = true, requiring ATP hydrolysis with no carbon or energy input):</span></div><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S3'><span style="white-space: pre"><span >hydrolysis = taskEquation({</span><span style="color: #a709f5;">'atp[c]'</span><span >, </span><span style="color: #a709f5;">'h2o[c]'</span><span >, </span><span style="color: #a709f5;">'adp[c]'</span><span >, </span><span style="color: #a709f5;">'pi[c]'</span><span >, </span><span style="color: #a709f5;">'h[c]'</span><span >}, </span><span style="color: #0e00ff;">...</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >                          [-1 -1 1 1 1], [1 1000]);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'>&nbsp;</div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >AER = {</span><span style="color: #a709f5;">'glc-D[e]'</span><span >, </span><span style="color: #a709f5;">'o2[e]'</span><span >, </span><span style="color: #a709f5;">'pi[e]'</span><span >, </span><span style="color: #a709f5;">'h2o[e]'</span><span >, </span><span style="color: #a709f5;">'h[e]'</span><span >};</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >OUT = {</span><span style="color: #a709f5;">'co2[e]'</span><span >, </span><span style="color: #a709f5;">'h2o[e]'</span><span >, </span><span style="color: #a709f5;">'h[e]'</span><span >, </span><span style="color: #a709f5;">'ac[e]'</span><span >, </span><span style="color: #a709f5;">'etoh[e]'</span><span >, </span><span style="color: #a709f5;">'for[e]'</span><span >};</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'>&nbsp;</div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >t1 = metabolicTask(</span><span style="color: #a709f5;">'atp_aerobic'</span><span >, </span><span style="color: #a709f5;">'inputs'</span><span >, AER, </span><span style="color: #a709f5;">'outputs'</span><span >, OUT, </span><span style="color: #0e00ff;">...</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >                   </span><span style="color: #a709f5;">'equations'</span><span >, hydrolysis);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >t2 = metabolicTask(</span><span style="color: #a709f5;">'atp_anaerobic'</span><span >, </span><span style="color: #a709f5;">'inputs'</span><span >, AER(~strcmp(AER, </span><span style="color: #a709f5;">'o2[e]'</span><span >)), </span><span style="color: #0e00ff;">...</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >                   </span><span style="color: #a709f5;">'outputs'</span><span >, OUT, </span><span style="color: #a709f5;">'equations'</span><span >, hydrolysis);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >t3 = metabolicTask(</span><span style="color: #a709f5;">'no_free_atp'</span><span >, </span><span style="color: #a709f5;">'inputs'</span><span >, {}, </span><span style="color: #a709f5;">'outputs'</span><span >, OUT, </span><span style="color: #0e00ff;">...</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >                   </span><span style="color: #a709f5;">'equations'</span><span >, hydrolysis, </span><span style="color: #a709f5;">'shouldFail'</span><span >, true);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >tasks = [t1; t2; t3];</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'>&nbsp;</div></div><div class="inlineWrapper outputs"><div  class = 'S5'><span style="white-space: pre"><span >checkTasks(universal, tasks);</span></span></div><div  class = 'S6'><div class="inlineElement eoOutputWrapper disableDefaultGestureHandling embeddedOutputsTextElement" uid="7E28A9FC" prevent-scroll="true" data-testid="output_1" tabindex="-1" style="width: 1145px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;"><div class="textElement eoOutputContent" tabindex="-1" data-previous-available-width="1108" data-previous-scroll-height="61" data-hashorizontaloverflow="false" style="max-height: 261px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;">atp_aerobic              feasible=1  as expected=1
+atp_anaerobic            feasible=1  as expected=1
+no_free_atp              feasible=0  as expected=1
+3 of 3 tasks behaved as expected.</div></div></div></div></div><div  class = 'S7'><span>Always check tasks against universal first: any positive task that universal itself cannot perform cannot be repaired by borrowing reactions from universal (and is automatically skipped with a warning by gapfillForTasks).</span></div><h2  class = 'S2'><span>Finding task-essential reactions</span></h2><div  class = 'S1'><span>essentialReactionsForTasks identifies reactions in universal whose deletion makes at least one positive task infeasible. Their union forms the Step-1 core reaction set:</span></div><div class="CodeBlock"><div class="inlineWrapper outputs"><div  class = 'S8'><span style="white-space: pre"><span >[core, perTask] = essentialReactionsForTasks(universal, tasks);</span></span></div><div  class = 'S6'><div class="inlineElement eoOutputWrapper disableDefaultGestureHandling embeddedOutputsTextElement" uid="750E7613" prevent-scroll="true" data-testid="output_2" tabindex="-1" style="width: 1145px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;"><div class="textElement eoOutputContent" tabindex="-1" data-previous-available-width="1108" data-previous-scroll-height="46" data-hashorizontaloverflow="false" style="max-height: 261px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;">atp_aerobic                1 essential
+atp_anaerobic             12 essential
+union (the core set): 12 reactions essential to at least one of 2 tasks</div></div></div></div><div class="inlineWrapper outputs"><div  class = 'S9'><span style="white-space: pre"><span >fprintf(</span><span style="color: #a709f5;">'Total task-essential reactions: %d\n'</span><span >, numel(core));</span></span></div><div  class = 'S6'><div class="inlineElement eoOutputWrapper disableDefaultGestureHandling embeddedOutputsTextElement" uid="BCA2E629" prevent-scroll="true" data-testid="output_3" tabindex="-1" style="width: 1145px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;"><div class="textElement eoOutputContent" tabindex="-1" data-previous-available-width="1108" data-previous-scroll-height="17" data-hashorizontaloverflow="false" style="max-height: 261px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;">Total task-essential reactions: 12</div></div></div></div></div><div  class = 'S7'><span>Aerobic ATP production has alternative respiratory and fermentative routes (only 1 essential reaction), whereas anaerobic ATP production relies on fermentation (12 essential reactions). Because tasks with parallel routes may have few or zero essential reactions, forcing the essential set is necessary but not always sufficient—which is why gapfillForTasks follows Step 1 with a Step-2 per-task repair pass.</span></div><h2  class = 'S2'><span>Repairing a gapped draft with gapfillForTasks</span></h2><div  class = 'S1'><span>Delete four reactions from universal and repair the resulting draft:</span></div><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S3'><span style="white-space: pre"><span >knock = {</span><span style="color: #a709f5;">'CYTBD'</span><span >, </span><span style="color: #a709f5;">'ACALD'</span><span >, </span><span style="color: #a709f5;">'GLUSy'</span><span >, </span><span style="color: #a709f5;">'AKGDH'</span><span >};</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >draft = removeRxns(universal, knock, </span><span style="color: #a709f5;">'metFlag'</span><span >, false);</span></span></div></div><div class="inlineWrapper outputs"><div  class = 'S5'><span style="white-space: pre"><span >checkTasks(draft, tasks);</span></span></div><div  class = 'S6'><div class="inlineElement eoOutputWrapper disableDefaultGestureHandling embeddedOutputsTextElement" uid="03EA7584" prevent-scroll="true" data-testid="output_4" tabindex="-1" style="width: 1145px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;"><div class="textElement eoOutputContent" tabindex="-1" data-previous-available-width="1108" data-previous-scroll-height="61" data-hashorizontaloverflow="false" style="max-height: 261px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;">atp_aerobic              feasible=0  as expected=0
+atp_anaerobic            feasible=0  as expected=0
+no_free_atp              feasible=0  as expected=1
+1 of 3 tasks behaved as expected.</div></div></div></div><div class="inlineWrapper"><div  class = 'S10'>&nbsp;</div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >result = gapfillForTasks(draft, universal, tasks, 1e-3, </span><span style="color: #a709f5;">'minNetMILP'</span><span >, {}, 300, 0);</span></span></div></div><div class="inlineWrapper outputs"><div  class = 'S5'><span style="white-space: pre"><span >disp(result.summary);</span></span></div><div  class = 'S6'><div class="inlineElement eoOutputWrapper disableDefaultGestureHandling embeddedOutputsTextElement" uid="FBA52666" prevent-scroll="true" data-testid="output_5" tabindex="-1" style="width: 1145px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;"><div class="textElement eoOutputContent" tabindex="-1" data-previous-available-width="1108" data-previous-scroll-height="32" data-hashorizontaloverflow="false" style="max-height: 261px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;">1 reactions added to a 91-reaction draft
+  performs 2 of 2 usable tasks</div></div></div></div><div class="inlineWrapper outputs"><div  class = 'S9'><span style="white-space: pre"><span >fprintf(</span><span style="color: #a709f5;">'Added reactions: %s\n'</span><span >, strjoin(result.added', </span><span style="color: #a709f5;">', '</span><span >));</span></span></div><div  class = 'S6'><div class="inlineElement eoOutputWrapper disableDefaultGestureHandling embeddedOutputsTextElement" uid="989A0011" prevent-scroll="true" data-testid="output_6" tabindex="-1" style="width: 1145px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;"><div class="textElement eoOutputContent" tabindex="-1" data-previous-available-width="1108" data-previous-scroll-height="17" data-hashorizontaloverflow="false" style="max-height: 261px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;">Added reactions: ACALD</div></div></div></div></div><div  class = 'S7'><span>Restoring 'ACALD' alone suffices for the draft to satisfy every task; alternative pathways in the draft cover the remaining deletions.</span></div><div  class = 'S1'><span>gapfillForTasks supports all four network inference formulations ('minNetMILP', 'minNetLP', 'tradeOff', and 'optimBiomass') for its Step-1 spectraCCME core extraction, followed by exact 'minNetMILP' task-by-task repair in Step 2:</span></div><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S3'><span style="white-space: pre"><span >resLP = gapfillForTasks(draft, universal, tasks, 1e-3, </span><span style="color: #a709f5;">'minNetLP'</span><span >, {}, 300, 0);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >fprintf(</span><span style="color: #a709f5;">'probType = minNetLP -&gt; %d added (%s), %d/%d tasks satisfied\n'</span><span >, </span><span style="color: #0e00ff;">...</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >    numel(resLP.added), strjoin(resLP.added', </span><span style="color: #a709f5;">', '</span><span >), </span><span style="color: #0e00ff;">...</span></span></div></div><div class="inlineWrapper outputs"><div  class = 'S5'><span style="white-space: pre"><span >    numel(resLP.satisfied), numel(resLP.satisfied) + numel(resLP.unsatisfied));</span></span></div><div  class = 'S6'><div class="inlineElement eoOutputWrapper disableDefaultGestureHandling embeddedOutputsTextElement" uid="BFB57E6C" prevent-scroll="true" data-testid="output_7" tabindex="-1" style="width: 1145px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;"><div class="textElement eoOutputContent" tabindex="-1" data-previous-available-width="1108" data-previous-scroll-height="17" data-hashorizontaloverflow="false" style="max-height: 261px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;">probType = minNetLP -&gt; 1 added (ACALD), 2/2 tasks satisfied</div></div></div></div></div><h2  class = 'S2'><span>Parsing a tab-separated task sheet (parseTaskList)</span></h2><div  class = 'S1'><span>Published metabolic task collections (such as RAVEN / Human-GEM task sheets) are distributed as tab-separated files resolving metabolites by name[compartment] against model.metNames and model.mets. Below we write a self-contained two-row TSV file, parse it with parseTaskList, and verify it on universal:</span></div><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S3'><span style="white-space: pre"><span >tsvFile = [tempname </span><span style="color: #a709f5;">'.tsv'</span><span >];</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >fid = fopen(tsvFile, </span><span style="color: #a709f5;">'w'</span><span >);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >fprintf(fid, </span><span style="color: #a709f5;">'ID\tDESCRIPTION\tSHOULD FAIL\tIN\tIN LB\tIN UB\tOUT\tOUT LB\tOUT UB\tEQU\tEQU LB\tEQU UB\n'</span><span >);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >fprintf(fid, </span><span style="color: #a709f5;">'ENER\tAerobic ATP\t\tD-Glucose[e];O2[e];Phosphate[e];H2O[e];H[e]\t0\t1000\tCO2[e];H2O[e];H[e]\t0\t1000\tATP[c] + H2O[c] =&gt; ADP[c] + Phosphate[c] + H[c]\t1\t1000\n'</span><span >);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >fprintf(fid, </span><span style="color: #a709f5;">'CTRL\tATP from nothing\t1\t\t\t\tCO2[e];H2O[e];H[e]\t0\t1000\tATP[c] + H2O[c] =&gt; ADP[c] + Phosphate[c] + H[c]\t1\t1000\n'</span><span >);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >fclose(fid);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'>&nbsp;</div></div><div class="inlineWrapper outputs"><div  class = 'S5'><span style="white-space: pre"><span >[parsedTasks, unresolved] = parseTaskList(tsvFile, universal);</span></span></div><div  class = 'S6'><div class="inlineElement eoOutputWrapper disableDefaultGestureHandling embeddedOutputsTextElement" uid="BB2CED17" prevent-scroll="true" data-testid="output_8" tabindex="-1" style="width: 1145px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;"><div class="textElement eoOutputContent" tabindex="-1" data-previous-available-width="1108" data-previous-scroll-height="17" data-hashorizontaloverflow="false" style="max-height: 261px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;">parseTaskList: 2 task(s) parsed; 0 named metabolites the model does not have</div></div></div></div><div class="inlineWrapper"><div  class = 'S10'><span style="white-space: pre"><span >delete(tsvFile);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'>&nbsp;</div></div><div class="inlineWrapper outputs"><div  class = 'S5'><span style="white-space: pre"><span >fprintf(</span><span style="color: #a709f5;">'Parsed %d tasks (%d unresolved)\n'</span><span >, numel(parsedTasks), numel(unresolved));</span></span></div><div  class = 'S6'><div class="inlineElement eoOutputWrapper disableDefaultGestureHandling embeddedOutputsTextElement" uid="2451AE9A" prevent-scroll="true" data-testid="output_9" tabindex="-1" style="width: 1145px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;"><div class="textElement eoOutputContent" tabindex="-1" data-previous-available-width="1108" data-previous-scroll-height="17" data-hashorizontaloverflow="false" style="max-height: 261px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;">Parsed 2 tasks (0 unresolved)</div></div></div></div><div class="inlineWrapper outputs"><div  class = 'S9'><span style="white-space: pre"><span >checkTasks(universal, parsedTasks);</span></span></div><div  class = 'S6'><div class="inlineElement eoOutputWrapper disableDefaultGestureHandling embeddedOutputsTextElement" uid="C54BD5CC" prevent-scroll="true" data-testid="output_10" tabindex="-1" style="width: 1145px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;"><div class="textElement eoOutputContent" tabindex="-1" data-previous-available-width="1108" data-previous-scroll-height="46" data-hashorizontaloverflow="false" style="max-height: 261px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;">ENER_001                 feasible=1  as expected=1
+CTRL_001                 feasible=0  as expected=1
+2 of 2 tasks behaved as expected.</div></div></div></div></div><div  class = 'S7'><span>When a published task sheet omits ubiquitous cofactors (such as oxygen or water), supply them via the optional freeInputs and freeOutputs arguments of parseTaskList, and verify that SHOULD FAIL negative controls continue to fail.</span></div><h2  class = 'S2'><span>See also</span></h2><div  class = 'S1'><span>Tutorial_gapfillForGrowth: gap-filling a draft model towards growth across media.</span></div><div  class = 'S1'><span>Tutorial_minimalReactome: finding the smallest reaction subset that still performs a task list.</span></div>
 <br>
 <!-- 
 ##### SOURCE BEGIN #####
 %% Gap-filling towards metabolic tasks
-% A metabolic task states something a network must be able to do: take up these 
-% metabolites, produce those, carry flux through this reaction. This tutorial 
-% fills the gaps in a draft until it can perform a list of them.
-% 
-% Tasks are a stricter requirement than growth, and a more informative one. 
-% A model can grow while being unable to make half the amino acids; a task list 
-% says so.
-%% The idea
-% Requiring a model to perform a task is difficult to express as a constraint. 
-% Requiring it to contain a reaction is exactly what spectraME already does.
-% 
-% So: compute, for each task, the reactions without which it becomes infeasible, 
-% and hand their union to the extraction as the core set. That is the step essentialReactionsForTasks 
-% performs.
-% 
-% It is a necessary condition rather than a sufficient one. A task with two 
-% alternative routes has no essential reactions at all, since either route can 
-% be removed on its own, so forcing the essential set does not guarantee the task 
-% survives. It carries most of the weight cheaply, and the repair pass picks up 
-% the rest.
-%% Setting up
+% A metabolic task specifies a functional capability a network must support—such 
+% as regenerating ATP aerobically or anaerobically, or synthesizing an amino acid 
+% from minimal precursors. gapfillForTasks repairs a draft model by adding reactions 
+% from a universal reference model until every feasible task on a task list passes.
+%% Setup
 
-initCobraToolbox(false)
-changeCobraSolver('gurobi','all',0);
-% Assumes this live script is run from docs/Tutorials; edit if not.
+global CBTDIR
+if isempty(CBTDIR)
+    initCobraToolbox(false);
+end
+changeCobraSolver('gurobi', 'all', 0);
 spectraRoot = fileparts(fileparts(pwd));
-addpath(genpath(fullfile(spectraRoot,'src')));
+if exist(fullfile(spectraRoot, 'src'), 'dir')
+    addpath(genpath(fullfile(spectraRoot, 'src')));
+end
 
-model = readCbModel('ecoli_core_model.mat');
-universal = model;
-%% Writing a task
-% A task is built from the metabolites it may take up, the ones it may produce, 
-% and any reactions it adds for the duration of the check.
+universal = readCbModel('ecoli_core_model.mat');
+%% Building and checking metabolic tasks
+% Build tasks with metabolicTask and taskEquation. When a task is checked via 
+% taskConstraints, all existing boundary exchanges on the model are closed, supply 
+% (REPLACE_WITH_DASH_DASH> met) and sink (met REPLACE_WITH_DASH_DASH>) reactions are opened for the task's inputs and 
+% outputs with non-negative rate bounds ([0, 1000] by default), and equations 
+% are added temporarily. At least one output or equation must carry a positive 
+% lower bound so the zero-flux vector cannot satisfy the task trivially.
+% 
+% Here we define aerobic ATP regeneration, anaerobic ATP regeneration, and a 
+% negative control (shouldFail = true, requiring ATP hydrolysis with no carbon 
+% or energy input):
 
-hydrolysis = taskEquation({'atp[c]','h2o[c]','adp[c]','pi[c]','h[c]'}, ...
+hydrolysis = taskEquation({'atp[c]', 'h2o[c]', 'adp[c]', 'pi[c]', 'h[c]'}, ...
                           [-1 -1 1 1 1], [1 1000]);
 
-AER = {'glc-D[e]','o2[e]','pi[e]','h2o[e]','h[e]'};
-OUT = {'co2[e]','h2o[e]','h[e]','ac[e]','etoh[e]','for[e]'};
+AER = {'glc-D[e]', 'o2[e]', 'pi[e]', 'h2o[e]', 'h[e]'};
+OUT = {'co2[e]', 'h2o[e]', 'h[e]', 'ac[e]', 'etoh[e]', 'for[e]'};
 
 t1 = metabolicTask('atp_aerobic', 'inputs', AER, 'outputs', OUT, ...
                    'equations', hydrolysis);
-t2 = metabolicTask('atp_anaerobic', 'inputs', AER(~strcmp(AER,'o2[e]')), ...
+t2 = metabolicTask('atp_anaerobic', 'inputs', AER(~strcmp(AER, 'o2[e]')), ...
                    'outputs', OUT, 'equations', hydrolysis);
-tasks = [t1; t2];
-%% 
-% Two details are worth pausing on.
-% 
-% The equation is ATP hydrolysis, forced to run at a rate of at least 1. That 
-% is how you ask whether the network can make ATP: demand that it be spent, and 
-% it can only be spent if something regenerates it.
-% 
-% Bounds default to [0 1000] — allowed, never required — so a task with no positive 
-% lower bound anywhere is satisfied by the all-zero flux vector and passes trivially. 
-% metabolicTask warns when you build one.
-% 
-% The inputs and outputs are not exchange reactions, which is why the lower 
-% bound is 0 rather than -1000. taskConstraints adds an input as "REPLACE_WITH_DASH_DASH> met" rather 
-% than as an exchange "met <=>", so positive flux is uptake and the bounds read 
-% as uptake rates directly.
-%% Check the universal model first
-% Always do this before gap-filling. A task the universal model cannot perform 
-% can never be gap-filled towards, because there is nothing to add that would 
-% help, and it will sit in the results as a permanent failure.
+t3 = metabolicTask('no_free_atp', 'inputs', {}, 'outputs', OUT, ...
+                   'equations', hydrolysis, 'shouldFail', true);
+tasks = [t1; t2; t3];
 
 checkTasks(universal, tasks);
 %% 
-% gapfillForTasks checks anyway and skips what it cannot use, with a warning. 
-% Checking first tells you whether the list or the model is at fault.
-%% The essential reactions
+% Always check tasks against universal first: any positive task that universal 
+% itself cannot perform cannot be repaired by borrowing reactions from universal 
+% (and is automatically skipped with a warning by gapfillForTasks).
+%% Finding task-essential reactions
+% essentialReactionsForTasks identifies reactions in universal whose deletion 
+% makes at least one positive task infeasible. Their union forms the Step-1 core 
+% reaction set:
 
 [core, perTask] = essentialReactionsForTasks(universal, tasks);
+fprintf('Total task-essential reactions: %d\n', numel(core));
 %% 
-% Only a reaction carrying flux in some feasible solution can be essential: 
-% if a solution leaves it at zero, fixing it to zero keeps that solution available. 
-% The search therefore starts from the reactions one solution uses and shrinks 
-% that set by repeatedly minimising total flux, which rules out in a single LP 
-% every reaction another route can avoid. Only the survivors are tested one at 
-% a time, which is the expensive part.
-% 
-% The spread between tasks is informative. Aerobic ATP production usually has 
-% very few essential reactions, because almost every step has an alternative; 
-% anaerobic ATP has many more, because fermentation is a narrow path. A task with 
-% none is a task the core set cannot speak for.
-%% A draft with gaps
+% Aerobic ATP production has alternative respiratory and fermentative routes 
+% (only 1 essential reaction), whereas anaerobic ATP production relies on fermentation 
+% (12 essential reactions). Because tasks with parallel routes may have few or 
+% zero essential reactions, forcing the essential set is necessary but not always 
+% sufficient—which is why gapfillForTasks follows Step 1 with a Step-2 per-task 
+% repair pass.
+%% Repairing a gapped draft with gapfillForTasks
+% Delete four reactions from universal and repair the resulting draft:
 
-knock = {'CYTBD','ACALD','GLUSy','AKGDH'};
+knock = {'CYTBD', 'ACALD', 'GLUSy', 'AKGDH'};
 draft = removeRxns(universal, knock, 'metFlag', false);
 checkTasks(draft, tasks);
-%% 
-% Both tasks now fail.
-%% Gap-fill
 
-result = gapfillForTasks(draft, universal, tasks, 1e-3);
-
-disp(result.summary)
-fprintf('added: %s\n', strjoin(result.added', ', '));
-% 1 reactions added to a 91-reaction draft
-%   performs 2 of 2 usable tasks
-% added: ACALD
+result = gapfillForTasks(draft, universal, tasks, 1e-3, 'minNetMILP', {}, 300, 0);
+disp(result.summary);
+fprintf('Added reactions: %s\n', strjoin(result.added', ', '));
 %% 
-% One reaction restores both tasks. Three of the four removed were not needed: 
-% the network has other ways to run the TCA cycle and to make glutamate, which 
-% is the point of gap-filling towards tasks rather than towards a particular reaction 
-% list.
-%% The two passes
-% gapfillForTasks works in two steps, and the second is why this is not just 
-% an extraction.
+% Restoring 'ACALD' alone suffices for the draft to satisfy every task; alternative 
+% pathways in the draft cover the remaining deletions.
 % 
-% The core solve forces in the reactions no task can do without. That is necessary 
-% but not sufficient, for the reason given at the top: a task with alternative 
-% routes contributes nothing to the core set, so it can still fail afterwards.
-% 
-% The repair pass then goes task by task over whatever still fails, inside that 
-% task's own constraints, minimising the count of reactions not already present. 
-% Inside those constraints the model is already forced to perform the task, so 
-% that minimisation gives the cheapest repair directly. Repair always uses minNetMILP 
-% whatever the core solve used, because repairing one task is a small problem 
-% and counting reactions exactly is what that formulation is for.
-% 
-% Either pass can be turned off with coreSolve and repair, and an already-computed 
-% core set can be passed as essentialRxns to skip recomputing it.
-%% Reading a published task list
-% Task lists are published as tab-separated files with columns ID, DESCRIPTION, 
-% SHOULD FAIL, IN, IN LB, IN UB, OUT, OUT LB, OUT UB, EQU, EQU LB, EQU UB, with 
-% metabolites written as name[compartment].
+% gapfillForTasks supports all four network inference formulations ('minNetMILP', 
+% 'minNetLP', 'tradeOff', and 'optimBiomass') for its Step-1 spectraCCME core 
+% extraction, followed by exact 'minNetMILP' task-by-task repair in Step 2:
 
-[tasks, unresolved] = parseTaskList('metabolicTasks_Essential.txt', model);
-%% 
-% References resolve by metabolite name and compartment, not by identifier, 
-% because the lists are written against no particular namespace. Anything the 
-% model does not have is reported in unresolved and its task is skipped by default 
-% — it could never be performed, so keeping it only produces failures no gap-fill 
-% could repair.
-% 
-% Some lists are written against a convention where something common may always 
-% enter or leave and is then omitted, usually oxygen or water. freeInputs and 
-% freeOutputs let those through:
+resLP = gapfillForTasks(draft, universal, tasks, 1e-3, 'minNetLP', {}, 300, 0);
+fprintf('probType = minNetLP -> %d added (%s), %d/%d tasks satisfied\n', ...
+    numel(resLP.added), strjoin(resLP.added', ', '), ...
+    numel(resLP.satisfied), numel(resLP.satisfied) + numel(resLP.unsatisfied));
+%% Parsing a tab-separated task sheet (parseTaskList)
+% Published metabolic task collections (such as RAVEN / Human-GEM task sheets) 
+% are distributed as tab-separated files resolving metabolites by name[compartment] 
+% against model.metNames and model.mets. Below we write a self-contained two-row 
+% TSV file, parse it with parseTaskList, and verify it on universal:
 
-[tasks, ~] = parseTaskList('tasks.txt', model, true, {'O2[s]'}, {'H2O[s]'});
+tsvFile = [tempname '.tsv'];
+fid = fopen(tsvFile, 'w');
+fprintf(fid, 'ID\tDESCRIPTION\tSHOULD FAIL\tIN\tIN LB\tIN UB\tOUT\tOUT LB\tOUT UB\tEQU\tEQU LB\tEQU UB\n');
+fprintf(fid, 'ENER\tAerobic ATP\t\tD-Glucose[e];O2[e];Phosphate[e];H2O[e];H[e]\t0\t1000\tCO2[e];H2O[e];H[e]\t0\t1000\tATP[c] + H2O[c] => ADP[c] + Phosphate[c] + H[c]\t1\t1000\n');
+fprintf(fid, 'CTRL\tATP from nothing\t1\t\t\t\tCO2[e];H2O[e];H[e]\t0\t1000\tATP[c] + H2O[c] => ADP[c] + Phosphate[c] + H[c]\t1\t1000\n');
+fclose(fid);
+
+[parsedTasks, unresolved] = parseTaskList(tsvFile, universal);
+delete(tsvFile);
+
+fprintf('Parsed %d tasks (%d unresolved)\n', numel(parsedTasks), numel(unresolved));
+checkTasks(universal, parsedTasks);
 %% 
-% Both loosen every task, and a loose enough task passes for the wrong reason. 
-% Check them against the list's SHOULD FAIL controls, which are its negative controls: 
-% a model that can perform them is leaking.
+% When a published task sheet omits ubiquitous cofactors (such as oxygen or 
+% water), supply them via the optional freeInputs and freeOutputs arguments of 
+% parseTaskList, and verify that SHOULD FAIL negative controls continue to fail.
 %% See also
-% Tutorial_gapfillForGrowth, for the same idea with growth as the requirement. 
-% The functions used here are metabolicTask, taskEquation, checkTasks, essentialReactionsForTasks, 
-% gapfillForTasks and parseTaskList.
+% Tutorial_gapfillForGrowth: gap-filling a draft model towards growth across 
+% media.
+% 
+% Tutorial_minimalReactome: finding the smallest reaction subset that still 
+% performs a task list.
 ##### SOURCE END #####
 -->
 </div></body></html>

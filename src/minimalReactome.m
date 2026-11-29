@@ -1,181 +1,51 @@
 function result = minimalReactome(model, varargin)
-% Finds the smallest set of reactions that still meets a requirement
+% Identifies the smallest subset of reactions satisfying growth, product, and task requirements.
 %
 % USAGE:
-%
-%    result = minimalReactome(model, varargin)
+%   result = minimalReactome(model, varargin)
 %
 % INPUTS:
-%    model:             COBRA model structure to cut down. It is not
-%                       modified.
+%   model:           COBRA model structure to reduce (not modified).
 %
-% OPTIONAL INPUTS (name/value pairs):
-%    media:             Struct array, one entry per medium, with fields:
-%
-%                         * rxns - the exchange reactions to open
-%                         * lb - the lower bound to open each to
-%                         * label - a name for the medium (optional)
-%
-%                       Everything not named is closed, and that matters: a
-%                       medium is defined as much by what it withholds as by
-%                       what it supplies. Pass several to require that the
-%                       one network works in all of them: each becomes its
-%                       own condition with its own flux vector, so the
-%                       result is the smallest network that grows
-%                       aerobically *and* anaerobically rather than the
-%                       smaller of the two. (Default: none, meaning leave
-%                       the model's own bounds alone)
-%    biomassReaction:   The reaction whose flux is growth. (Default: the
-%                       model's objective, if there is exactly one)
-%    minGrowth:         The growth rate to demand, as an absolute lower
-%                       bound on the biomass reaction. Mutually exclusive
-%                       with growthFraction.
-%    growthFraction:    The growth rate to demand, as a fraction of what the
-%                       model achieves in each medium before anything is
-%                       removed. Pass 0 to not require growth. (Default: 1,
-%                       i.e. lose no growth at all)
-%    products:          Struct array with fields id and rate, naming
-%                       metabolites or reactions the result must still make
-%                       and the flux to demand of each as a lower bound. A
-%                       reaction is bounded directly; a metabolite is
-%                       resolved to the boundary reaction the model already
-%                       has for it. A metabolite the model does not exchange
-%                       is refused rather than given one - see the note.
-%                       These are required alongside growth, in the same
-%                       flux distribution. (Default: none)
-%    tasks:             Struct array of metabolic tasks the result must
-%                       still be able to perform, as metabolicTask or
-%                       parseTaskList returns them. Each becomes its own
-%                       condition, with its own flux vector and its own
-%                       medium, sharing the one set of binaries.
-%                       (Default: none)
-%    keepRxns:          Cell array of reactions to retain whatever they do.
-%                       They are given no binary, so they cost nothing and
-%                       cannot be removed. MinReact's "reactions to be
-%                       retained". (Default: none)
-%    weights:           What each reaction costs to keep, as a vector in
-%                       model order. Non-negative. A cost of 0 still leaves
-%                       the reaction removable - use keepRxns to force one
-%                       in. (Default: ones)
-%    tol:               The flux threshold. (Default: 1e-4)
-%    preprocess:        Whether to decide what can be decided before the
-%                       MILP starts. Two passes, both exact: reactions that
-%                       can carry no flux in *any* condition are deleted
-%                       outright, and reactions some condition is infeasible
-%                       without are proved essential and given no binary.
-%                       (Default: true)
-%    nSol:              How many alternative minimal reactomes to return.
-%                       Each is forbidden from recurring exactly before the
-%                       next solve, so they are distinct but not necessarily
-%                       all of them, and only the first is guaranteed
-%                       minimal. (Default: 1)
-%    solveTime:         Seconds to allow the solve. A solution found before
-%                       the limit is used even if minimality was not proven.
-%                       (Default: 7200)
-%    inclusionCutoff:   The absolute flux at which a reaction is kept
-%                       whatever its binary says. (Default: tol*1e-7)
-%    solverTol:         Feasibility, optimality and integrality tolerances
-%                       for the mixed-integer solve, or 'default' to leave
-%                       the solver's own tolerances in place. Loosen it only
-%                       for a problem that will not converge: a loose
-%                       integrality tolerance lets a binary the solver
-%                       switched off still permit a flux of solverTol*ub,
-%                       which is how reactions that are not really in the
-%                       answer get counted as kept. (Default: 1e-9, the
-%                       tightest the solvers accept)
-%    useCoupling:       Whether to apply the model's coupling constraints,
-%                       the C, d and dsense fields. Off by default, so the
-%                       problem is built from S, lb and ub alone.
-%                       (Default: false)
-%    seed:              Seed for the consistency check's random
-%                       coefficients, making preprocessing reproducible.
-%                       (Default: none)
-%    check:             Whether to verify the result against every
-%                       requirement and report what it misses.
-%                       (Default: true)
+% OPTIONAL INPUTS:
+%   media:           Struct array of media conditions with fields rxns, lb, and
+%                    optional label. Unlisted exchanges are closed to uptake;
+%                    passing multiple media requires a single subnetwork active
+%                    across all of them (Default: [], keeping model bounds).
+%   biomassReaction: Growth reaction ID (Default: single nonzero objective reaction).
+%   minGrowth:       Absolute minimum growth rate on biomassReaction (mutually
+%                    exclusive with growthFraction; Default: []).
+%   growthFraction:  Fraction of each medium's wild-type maximum growth to retain;
+%                    pass 0 to impose no growth floor (Default: 1).
+%   products:        Struct array with fields id (reaction ID or exchanged
+%                    metabolite ID) and rate (positive lower bound required
+%                    alongside growth; Default: []).
+%   tasks:           Struct array of metabolic tasks from metabolicTask or
+%                    parseTaskList, each solved as an independent condition
+%                    sharing the same reaction binaries (Default: []).
+%   keepRxns:        Cell array of reaction IDs retained unconditionally and
+%                    forced to carry at least tol of flux where reachable
+%                    (Default: {}).
+%   weights:         Non-negative reaction cost vector in model order (Default: ones).
+%   tol:             Flux threshold for consistency and forced keepRxns (Default: 1e-4).
+%   preprocess:      Remove globally blocked reactions and fix condition-essential
+%                    reactions before solving the MILP (Default: true).
+%   nSol:            Number of distinct minimal reactomes to return (Default: 1).
+%   solveTime:       MILP time limit in seconds (Default: 7200).
+%   inclusionCutoff: Minimum absolute flux at which a reaction is retained
+%                    regardless of its binary (Default: tol*1e-7).
+%   solverTol:       MILP solver tolerance scalar or 'default' (Default:
+%                    feasTol = 1e-8, optTol = 1e-8, intTol = 1e-9).
+%   useCoupling:     Honor linear coupling constraints model.C, d, dsense
+%                    (Default: false).
+%   seed:            RNG seed for reproducible preprocessing (Default: []).
+%   check:           Verify the reduced model against every requirement (Default: true).
 %
 % OUTPUTS:
-%    result:            Struct, or struct array when nSol > 1, with fields:
-%
-%                         * model - the minimal reactome, as a COBRA model
-%                         * kept - the reactions it retained
-%                         * removed - the reactions dropped, including the
-%                           blocked ones preprocessing deleted
-%                         * growth - the rate reached in each medium
-%                         * requiredGrowth - the rate it had to reach
-%                         * production - the flux each required product
-%                           carries in each medium
-%                         * requiredProduction - the rate each had to carry
-%                         * conditions - the labels imposed, in order
-%                         * essential - the reactions preprocessing proved
-%                           are in every possible answer
-%                         * keptButBlocked - per growth condition, the
-%                           keepRxns that cannot carry tol of flux in it
-%                         * unsatisfied - the conditions the result does not
-%                           meet. Empty is the expected outcome
-%                         * summary - a printable account of the above
-%
-% EXAMPLE:
-%
-%    ::
-%
-%        model = readCbModel('ecoli_core_model.mat');
-%        M9 = {'EX_pi(e)','EX_h2o(e)','EX_h(e)','EX_nh4(e)','EX_o2(e)','EX_co2(e)'};
-%        medium = struct('label','glucose', ...
-%                        'rxns',{[M9,{'EX_glc(e)'}]}, ...
-%                        'lb',{[-1000*ones(1,numel(M9)), -10]});
-%        result = minimalReactome(model, 'media', medium, 'growthFraction', 0.5);
-%        disp(result.summary)
-%
-% NOTE:
-%    A genome-scale reconstruction is hugely redundant. Most of its
-%    reactions are not needed to grow on any one carbon source, and a large
-%    subnetwork can be deleted without the model noticing. The minimal
-%    reactome is the smallest set that still meets a stated requirement -
-%    the original question of Burgard, Vaidyaraman and Maranas (2001), who
-%    asked how few reactions Escherichia coli needs to grow and found the
-%    answer depends entirely on what is in the medium: 224 reactions on
-%    glucose alone, 229 on acetate alone, 122 on a medium engineered to
-%    supply as much as possible. A minimal reactome is minimal *for an
-%    environment*, never in the abstract.
-%
-%    That is a minimum-cardinality problem, so it is a MILP. Every reaction
-%    gets a binary tied to its flux by lb*y <= v <= ub*y, so that y = 0 pins
-%    the flux to zero, and the weighted count is minimised subject to
-%    S.v = 0 and whatever the network has to achieve. That is minNetMILP
-%    with no core reactions at all: the requirements enter as bounds.
-%
-%    Growth, production and the medium are one condition, solved as one flux
-%    vector. Tasks are not, because a task defines its own medium: the
-%    conditions are therefore replicated - one copy of the network each -
-%    and tied together by one binary per reaction, so what is minimised is
-%    the size of the union while every condition is satisfied separately.
-%    The model handed to the solver is k times the size of yours, which is
-%    what makes a long task list expensive. Solving them jointly is what
-%    makes the answer minimal *across* them; filling them one at a time and
-%    taking the union, as gapfillForTasks does, gives a feasible network but
-%    not the smallest one.
-%
-%    **Nothing is added to the network.** Requiring the production of a
-%    metabolite the model does not exchange would need a drain for it, and a
-%    drain added here would make the result the smallest subnetwork of a
-%    model you do not have, feasible only because of the reaction that was
-%    added to measure it. Add it to your own model first, where it is
-%    visible and counted like any other.
-%
-%    This is the opposite operation to gapfillForTasks and they use the same
-%    vocabulary of tasks. Gap-filling adds reactions until the tasks pass;
-%    this removes reactions while they still do.
-%
-% REFERENCES:
-%    Burgard, A. P., Vaidyaraman, S., and Maranas, C. D. (2001). Minimal
-%    reaction sets for Escherichia coli metabolism under different growth
-%    requirements and uptake environments. Biotechnology Progress, 17(5),
-%    791-797.
-%
-%    Sambamoorthy, G., and Raman, K. (2020). MinReact: a systematic approach
-%    for identifying minimal metabolic networks. Bioinformatics, 36(15),
-%    4309-4315.
+%   result:          Struct (or struct array when nSol > 1) with fields model,
+%                    kept, removed, growth, requiredGrowth, production,
+%                    requiredProduction, conditions, essential, keptButBlocked,
+%                    unsatisfied, and summary.
 %
 % .. Author:
 %       - Pavan Kumar S, BioSystems Engineering and control (BiSECt) lab, IIT Madras

@@ -16,151 +16,128 @@
 
 # Overview
 
-SPECTRA is a unified, scalable framework for reconstructing metabolic models from multi-omics data. It integrates diverse optimization strategies (linear and mixed-integer linear programming) to extract metabolic networks at multiple biological scales-from minimal reactomes and context-specific models (CSMs) to microbial community models and multi-tissue models. 
+SPECTRA is a unified, scalable MATLAB framework for checking flux consistency and reconstructing metabolic networks from multi-omics data. Built on the COBRA Toolbox, it integrates linear programming (LP) and mixed-integer linear programming (MILP) formulations to extract and curate networks across biological scales: minimal reactomes, context-specific models, gap-filled draft reconstructions, microbial community models, minimal microbiomes, and multi-tissue models.
 
 # Installation & Setup
 
-## Hardware requirements
-`SPECTRA` package requires only a standard computer with enough RAM to support the in-memory operations.
+## Requirements
+- MATLAB (R2021a or newer recommended)
+- [COBRA Toolbox v3.0](https://opencobra.github.io/cobratoolbox/stable/index.html)
+- Optimization solver: Gurobi or IBM CPLEX recommended for MILP formulations (`minNetMILP`, `tradeOff`); LP formulations (`minNetLP`, `optimBiomass`) and `spectraCC` run on any COBRA-supported LP solver, including GLPK.
 
-## Software requirements
-### OS Requirements
-The package has been tested on the following systems:
-+ Windows: 10
-+ Linux: Ubuntu 22.04
+By default, SPECTRA passes tight tolerances per solve (`feasTol = 1e-9, optTol = 1e-9` for LPs via `lpTolerances`, and `feasTol = 1e-8, optTol = 1e-8, intTol = 1e-9` for MILPs via `milpTolerances`) without modifying global COBRA session settings. Pass `solverTol = 'default'` to use the active COBRA session defaults instead.
 
-### Prerequisites
-- MATLAB
-- [COBRA toolbox](https://opencobra.github.io/cobratoolbox/stable/index.html)
-- CPLEX or Gurobi (for optimization)
-
-All simulations are implemented through the COBRA Toolbox 3.0 interface and run against Gurobi or IBM CPLEX (with GLPK supported for small models and unit tests). By default, SPECTRA passes `1e-9` feasibility, optimality, and (for MILPs) integrality tolerances per solve without modifying global COBRA solver parameters; pass `solverTol = 'default'` to use the active COBRA session defaults instead.
-
-### Installation
+## Installation
 
 ```bash
 git clone https://github.com/bisect-group/SPECTRA.git
 cd SPECTRA
 ```
 
-# Reproducing the manuscript
+In MATLAB:
 
-This branch holds the SPECTRA source code. The scripts, models and data behind
-the manuscript — the cancer models, the Recon3D+ work, the runtime comparisons,
-the AGORA gap-filling, the community models and the figures — live on the
-[`paper_codes`](https://github.com/bisect-group/SPECTRA/tree/paper_codes)
-branch:
+```matlab
+initCobraToolbox(false);
+addpath(genpath('src'));
+changeCobraSolver('gurobi', 'all', 0);
+```
+
+# Reproducing the Manuscript
+
+This branch holds the SPECTRA toolbox source code, documentation, tutorials, and unit tests. All manuscript case-study scripts, datasets, and figures live on the [`paper_codes`](https://github.com/bisect-group/SPECTRA/tree/paper_codes) branch:
 
 ```bash
 git checkout paper_codes
 ```
 
-# Quick Start Guide
+# Quick Start
 
-## Step 1: Prepare The Inputs
+## 1. Flux Consistency Checking and Model Extraction
 
-The omics data can be used to derive the following three inputs to SPECTRA.
+```matlab
+% Load a universal model (ships with the COBRA Toolbox)
+model = readCbModel('ecoli_core_model.mat');
 
-| Parameter | Purpose |
-|---|---|
-| **Core reactions** | These reactions will be present in the final model |
-| **Weights** | Numbers that determine the relative importance of the reactions to be included (or excluded) |
-| **Box constraints** | Lower and upper bounds to the reactions in the universal model |
+% 1. Identify flux-consistent reactions and remove blocked ones
+[consistentIDs, nLPs] = spectraCC(model, 1e-3);
+blocked = setdiff(1:numel(model.rxns), consistentIDs);
+consistent = removeRxns(model, model.rxns(blocked), 'metFlag', false);
 
-The following code demonstrates the same for a toy network model:
+% 2. Extract a context-specific model around core reactions (default: minNetLP)
+core = {'PGI', 'PFK', 'FBA'};
+extracted = spectraME(consistent, core, 1e-3);
 
-```MATLAB
-  % loading the universal model
-  model = three_pathway_toy_model(); % A toy model with eight metabolites and eleven reactions
-
-  % defining the box constraints 
-  model.ub(:) = 10; 
-  model.ub([1,6,9]) = 1; % constraining the media reactions
-
-  % defining the core reactions
-  core = 5; % the reaction indices of the core reactions
-
-  % defining the weights of the reactions (For this example, we are using tradeOff as the network inference method)
-  weights = [1,1,-2,-1,1,1,2,-1,-2,0,1]'; % Same size as the number of reactions
+% Verify core retention and flux consistency
+report = checkExtraction(extracted, core, 1e-3);
+disp(report.summary);
 ```
 
-## Step 2: Choose The Network Inference Formulation
+If the universal model may contain blocked reactions, `spectraCCME` performs consistency checking and model extraction in a single pass, reporting any blocked core reactions rather than failing:
 
-| Formulation | Objective | Use Case | Input Weights |
+```matlab
+[extractedCCME, blockedCore] = spectraCCME(model, {'PGI', 'FRUpts2'}, 1e-3);
+```
+
+## 2. Choosing a Network Inference Formulation
+
+| `probType` | Objective | Use Case | Weights |
 |---|---|---|---|
-| **minNetLP** | Minimize weighted flux (`"With-Chain"` + IRLS) | Fast LP extraction preserving core reactions | Non-negative weights |
-| **minNetMILP** | Minimize reaction count | Exact minimal networks preserving core reactions | Non-negative weights |
-| **tradeOff** | Maximize net reaction weights | Balancing positive rewards vs. negative penalties | Any signed real values |
-| **optimBiomass** | Maximize biomass − weighted flux | Biological growth optimization | Non-negative weights |
+| `'minNetLP'` (default) | Minimize weighted flux (chain-normalized Split-Variable $\ell_1$ + IRLS) | Fast LP extraction scaling to hundreds of genome-scale runs | Non-negative (`>= 0`) |
+| `'minNetMILP'` | Minimize weighted reaction count | Exact cardinality-minimal network around core reactions | Non-negative (`>= 0`) |
+| `'tradeOff'` | Maximize net weight of included reactions | Signed omics evidence (positive rewards, negative penalties) | Any finite real value |
+| `'optimBiomass'` | Maximize weighted objective flux minus weighted flux elsewhere | Context-specific extraction coupled to growth | Non-negative (`>= 0`) |
 
-## Step 3: Model reconstruction
-
-```matlab
-% For flux consistent universal models
-consType = 'stoichiometry'; % 'stoichiometry' (S*v = 0) or 'topology' (S*v >= 0)
-probType = 'tradeOff'; % 'minNetLP' (default), 'minNetMILP', 'tradeOff', or 'optimBiomass'
-altSolMethod = []; % defaults to 'coreDirection' for LP and 'pathwayExclusion' for MILP
-nSol = 1; % number of alternative solutions required
-solveTime = 7200; % maximum time (s) for solving MILP problem
-tol = 1e-5; % minimum absolute flux threshold for core reactions
-[Model_tradeOff] = spectraME(model,core,tol,consType,weights,nSol,altSolMethod,probType,solveTime); 
-
-% For flux inconsistent universal models (simultaneous consistency checking + extraction)
-[Model_tradeOff, BlockedCoreRxns] = spectraCCME(model,core,tol,consType,weights,nSol,altSolMethod,probType,solveTime); 
-```
-
-## Step 4: To Generate Alternative Solutions
+Example with signed evidence weights using `'tradeOff'`:
 
 ```matlab
-  % Pass [] to use the formulation's default ('pathwayExclusion' for MILP
-  % formulations 'tradeOff'/'minNetMILP', 'coreDirection' for LP formulations
-  % 'minNetLP'/'optimBiomass'), or specify altSolMethod explicitly:
-  altSolMethod = 'pathwayExclusion';
-  nSol = 5; % number of alternative solutions required
-  [Model_tradeoff_altSols] = spectraME(model,core,tol,consType,weights,nSol,altSolMethod,probType,solveTime); 
+weights = ones(numel(consistent.rxns), 1);
+weights(findRxnIDs(consistent, {'SUCDi', 'FRD7', 'FUM', 'MDH'})) = -5;
+
+modelTradeOff = spectraME(consistent, {'PGI'}, 1e-3, 'stoichiometry', ...
+    weights, 1, [], 'tradeOff', 600, 0, {}, 0);
 ```
 
-# Beyond context-specific models
+## 3. Generating Alternative Solutions
 
-The same machinery answers several other questions. What changes between
-them is the universal model, the evidence supplied and the objective
-chosen, not the routine called.
+Set `nSol > 1` to generate multiple alternative networks. When `altSolMethod` is `[]`, SPECTRA automatically selects `'coreDirection'` for LP formulations (`'minNetLP'`, `'optimBiomass'`) and `'pathwayExclusion'` for MILP formulations (`'minNetMILP'`, `'tradeOff'`):
 
-| Question | Function |
+```matlab
+altModels = spectraME(consistent, {'PGI'}, 1e-3, 'stoichiometry', ...
+    [], 3, [], 'minNetMILP', 600, 0, {}, 0);
+```
+
+# Capabilities Across Biological Scales
+
+All high-level workflows in SPECTRA build directly on `spectraCC`, `spectraME`, and `spectraCCME`:
+
+| Task | Function(s) |
 |---|---|
-| Which reactions of this model can carry flux at all? | `spectraCC` |
-| What is the smallest network that keeps my core reactions? | `spectraME`, `spectraCCME` |
-| Can this model do the things the organism can? | `checkTask`, `checkTasks`, `metabolicTask` |
-| What must I add so the draft grows in each of these media? | `gapfillForGrowth` |
-| What must I add so it can perform these tasks? | `gapfillForTasks` |
-| What is the fewest reactions that still grow and perform the tasks? | `minimalReactome` |
-| Join several organisms into one model that cross-feeds | `buildCommunityModel` |
-| Join the tissues of a body, sharing blood and a lumen | `buildMultiTissueModel` |
-| Gap-fill every member of a community at once | `gapfillCommunity` |
-| Which members of this community are actually needed? | `minimalMicrobiome` |
-| Did the extraction do what it was asked? | `checkExtraction` |
+| Flux and topological consistency checking | `spectraCC` |
+| Context-specific model extraction | `spectraME`, `spectraCCME`, `spectraME2` |
+| Metabolic task evaluation and essentiality | `metabolicTask`, `taskEquation`, `checkTask`, `checkTasks`, `essentialReactionsForTasks`, `parseTaskList` |
+| Gap-filling a draft towards growth in media | `gapfillForGrowth` |
+| Gap-filling a draft towards metabolic tasks | `gapfillForTasks` |
+| Minimal reactome identification | `minimalReactome` |
+| Microbial community and multi-tissue assembly | `buildCommunityModel`, `buildMultiTissueModel` |
+| Community-level joint gap-filling | `gapfillCommunity` |
+| Function-specific minimal microbiome selection | `minimalMicrobiome` |
+| Community inspection and decomposition | `communityOrganismOf`, `couplingSummary`, `communitySubset`, `communityWithModel`, `communityDecompose` |
+| Independent extraction verification | `checkExtraction` |
 
-A model may carry constraints that are not in its stoichiometric matrix:
-the `C`, `d` and `dsense` fields that `coupleRxnList2Rxn` writes, and that
-`buildCommunityModel` uses to tie every reaction of a unit to that unit's
-anchor. SPECTRA builds its problems from `S`, `lb` and `ub` alone, so those
-play no part unless you pass `useCoupling` — flux consistency is
-conventionally defined over the stoichiometry, which is what a comparison
-against fastcc or FASTERCC has to answer too. Turn it on when the
-parameterisation is the point, or when the result is going straight into
-FBA, which applies them regardless. `gapfillCommunity` and
-`minimalMicrobiome` turn it on themselves.
+### Coupling Constraints (`useCoupling`)
+Models constructed with `coupleRxnList2Rxn` or `buildCommunityModel` store linear coupling constraints in `model.C`, `model.d`, and `model.dsense`. By default (`useCoupling = false`), `spectraCC`, `spectraME`, `spectraCCME`, and `minimalReactome` evaluate stoichiometry and box bounds (`S`, `lb`, `ub`) alone; pass `useCoupling = true` whenever coupling constraints are part of the biological specification (such as community or multi-tissue models intended for FBA). `gapfillCommunity` and `minimalMicrobiome` enable `useCoupling` automatically.
 
-A community comes back as a structure describing the joined model, which
-`communityOrganismOf`, `couplingSummary`, `communitySubset`,
-`communityWithModel` and `communityDecompose` read and reshape;
-`communityDecompose` is what turns a joint result back into models that
-stand on their own.
+# Tutorials & Testing
 
-Every one of these has a tutorial as a MATLAB live script under
-[`docs/Tutorials`](docs/Tutorials): open the `.mlx` in MATLAB and step
-through it. The reference documentation is under [`docs`](docs), and the
-test suite is run with `runSpectraTests` from [`test`](test).
+Self-contained MATLAB Live Script tutorials (`.mlx` and rendered `.html`) are in [`docs/Tutorials`](docs/Tutorials), reference documentation is in [`docs`](docs), and the unit test suite runs via:
 
-SPECTRA is also available as a Python package for cobrapy,
-[spectra-cobra](https://github.com/bisect-group/spectra-cobra).
+```matlab
+addpath('test');
+runSpectraTests('gurobi');
+```
+
+SPECTRA is also available in Python for cobrapy: [spectra-cobra](https://github.com/bisect-group/spectra-cobra).
+
+# Citation
+
+> S, P. K., Sridhar, S., Alsmadi, N., Mahadevan, R., & Bhatt, N. P. (2026). *Generalist method to reconstruct metabolic networks from multi-omics data at large-scale.* bioRxiv. https://doi.org/10.64898/2026.04.02.716249

@@ -1,4 +1,6 @@
 function [reacInd, x, stat, selected, nLPs] = minNet(model, direction, weights, tol, steadyState, probType, solveTime, x0, prevSols, indicatorGroups, inclusionCutoff, solverTol, useCoupling, runIRLS)
+% Extracts a minimal-flux ('minNetLP') or minimal-cardinality ('minNetMILP') subnetwork.
+%
 % USAGE:
 %   [reacInd, x, stat, selected, nLPs] = minNet(model, direction, weights, tol, steadyState, probType, solveTime, x0, prevSols, indicatorGroups, inclusionCutoff, solverTol, useCoupling, runIRLS)
 %
@@ -14,34 +16,36 @@ function [reacInd, x, stat, selected, nLPs] = minNet(model, direction, weights, 
 %
 % OPTIONAL INPUTS:
 %   probType:        'minNetLP' (default: Split-Variable L1 + warm-started IRLS
-%                    with "With-Chain" median-normalized weights) or
-%                    'minNetMILP' (exact binary reaction-count minimization).
+%                    with chain-length median-normalized weights and support
+%                    certification) or 'minNetMILP' (exact binary reaction-count
+%                    minimization).
 %   solveTime:       Time limit in seconds for 'minNetMILP' (Default: 7200).
-%   x0:              Initial feasible flux vector (optional MIP incumbent
-%                    warm start for 'minNetMILP' — when empty and prevSols
-%                    is empty, a sparse Split-Variable minNetLP + unsplit
-%                    polishing warm start is computed automatically; optional
-%                    Pass-0 flux vector when already solved at >= tol for
-%                    'minNetLP').
+%   x0:              Initial feasible flux vector (optional MIP warm start for
+%                    'minNetMILP', computed automatically via sparse 'minNetLP'
+%                    + LP polishing when empty and prevSols is empty; optional
+%                    Pass-0 flux vector for 'minNetLP').
 %   prevSols:        Cell array of excluded binary solution sets ('minNetMILP').
 %   indicatorGroups: Cell array of reaction index vectors sharing one binary
 %                    in 'minNetMILP' (Default: one binary per free reaction).
-%   inclusionCutoff: Minimum absolute flux to retain a non-core reaction
-%                    (Default: derived from (tol, solverTol) for 'minNetLP',
-%                    tol*1e-7 for 'minNetMILP').
-%   solverTol:       Solver feasibility/optimality (and integrality) tolerance,
-%                    or 'default' (Default: 1e-9).
+%   inclusionCutoff: Minimum absolute flux to retain a non-core reaction. When
+%                    omitted ([]), 'minNetLP' derives a scale-aware cutoff from
+%                    (tol, solverTol) and 'minNetMILP' certifies binary-indicator
+%                    support (z >= 0.5) via LP feasibility check + minimal-L1
+%                    trace rescue.
+%   solverTol:       Solver tolerance scalar or 'default' (Default: 1e-9 for
+%                    'minNetLP'; feasTol = 1e-8, optTol = 1e-8, intTol = 1e-9
+%                    for 'minNetMILP').
 %   useCoupling:     Honor coupling constraints model.C, d, dsense (Default: false).
 %   runIRLS:         Logical flag for 'minNetLP': true (default) runs IRLS
-%                    refinement + support certification; false solves a single
-%                    Pass-0 Split-Variable minNetLP (used as Stage-1 Anchor).
+%                    refinement and support certification; false solves a single
+%                    Pass-0 Split-Variable LP.
 %
 % OUTPUTS:
 %   reacInd:         Logical mask of reactions retained in the extracted model.
 %   x:               Flux solution vector (n x 1).
 %   stat:            Solver optimization status (1 = optimal, 3 = time-limit incumbent).
 %   selected:        Logical vector over MILP binary groups ([] for 'minNetLP').
-%   nLPs:            Number of LPs solved (including MILP warm-start LPs).
+%   nLPs:            Number of LPs solved (including warm-start and certification LPs).
 %
 % .. Author:
 %       - Pavan Kumar S, BioSystems Engineering and control (BiSECt) lab, IIT Madras

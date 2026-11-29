@@ -1,129 +1,119 @@
-# Choosing a formulation
+# Choosing a network inference formulation
 
-probType decides what the extraction actually optimises. The choice changes the model you get, and it changes what a weight means, so the two go together.
+The probType argument in spectraME and spectraCCME selects the Stage-2 optimization objective used to infer the surrounding network once core reaction directions are resolved. SPECTRA provides four formulations that solve distinct optimization problems and interpret reaction weights differently:
 
-minNetLP, the default, minimises weighted total absolute flux (with "With-Chain" median-normalised non-negative weights and warm-started IRLS) in a handful of LPs. minNetMILP minimises the weighted reaction count, also with non-negative weights, in one MILP. tradeOff maximises net weight, positive in and negative out, and is the only one that takes weights of any sign. optimBiomass maximises objective flux minus weighted flux, with non-negative weights, in one LP.
+'minNetLP' (default): minimizes weighted absolute flux via chain-length-normalized Split-Variable l1 with warm-started iteratively reweighted l1 (IRLS) and LP support certification (non-negative weights, LP).
 
-## Setting up
+'minNetMILP': minimizes the weighted count of included reactions via binary indicator variables (non-negative weights, MILP).
+
+'tradeOff': maximizes the net weight of included reactions, balancing positive rewards against negative penalties (signed real weights, MILP).
+
+'optimBiomass': maximizes weighted flux through objective reactions (model.c ~= 0) minus weighted absolute flux elsewhere (non-negative weights, LP).
+
+This tutorial compares all four formulations on the textbook E. coli core model.
+
+## Setup
 
 ```
-initCobraToolbox(false)
-changeCobraSolver('gurobi','all',0);
-% Assumes this live script is run from docs/Tutorials; edit if not.
+global CBTDIR
+if isempty(CBTDIR)
+    initCobraToolbox(false);
+end
+changeCobraSolver('gurobi', 'all', 0);
 spectraRoot = fileparts(fileparts(pwd));
-addpath(genpath(fullfile(spectraRoot,'src')));
+if exist(fullfile(spectraRoot, 'src'), 'dir')
+    addpath(genpath(fullfile(spectraRoot, 'src')));
+end
 
 model = readCbModel('ecoli_core_model.mat');
-consistentIDs = spectraCC(model, 1e-3);
-blocked = setdiff(1:numel(model.rxns), consistentIDs);
-consistent = removeRxns(model, model.rxns(blocked), 'metFlag', false);
-core = findRxnIDs(consistent, {'PGI'});
+consistentIDs = spectraCC(model, 1e-3, 'stoichiometry', 0);
+consistent = removeRxns(model, setdiff(model.rxns, model.rxns(consistentIDs)), 'metFlag', false);
+core = {'PGI'};
 biomass = consistent.rxns{consistent.c ~= 0};
 ```
 
-## Seeing the difference
+## Comparing all four formulations on uniform weights
 
 ```
-for p = {'minNetLP','minNetMILP','optimBiomass','tradeOff'}
-    ex = spectraME(consistent, core, 1e-3, 'stoichiometry', [], 1, ...
-        [], p{1}, [], 0, {}, 0);
-    fprintf('%-12s %3d reactions\n', p{1}, numel(ex.rxns));
+for p = {'minNetLP', 'minNetMILP', 'optimBiomass', 'tradeOff'}
+    ex = spectraME(consistent, core, 1e-3, 'stoichiometry', ...
+        [], 1, [], p{1}, 600, 0, {}, 0);
+    rep = checkExtraction(ex, core, 1e-3);
+    fprintf('%-14s -> %2d reactions (valid: %d)\n', p{1}, numel(ex.rxns), rep.isValid);
 end
 ```
 
-Four very different models from the same core set. The spread is the point: these are not four implementations of one idea.
+## 'minNetLP': fast chain-normalized IRLS extraction
 
-## minNetLP, the default
+'minNetLP' scales positive weights on open non-core reactions by their degree-2 linear chain length, median-normalizes them, runs warm-started Split-Variable IRLS, and certifies support consistency via LP. Because it solves only a small sequence of LPs, it scales cleanly to large cohorts of genome-scale extractions. When forced maintenance bounds (ATPM) dominate flux magnitudes, the LP objective can retain more reactions (32 here) than the exact integer minimum (16).
 
-Minimises the weighted absolute flux (using "With-Chain" median-normalised non-negative weights and warm-started iteratively reweighted L1) as an LP relaxation of minimising the reaction count. Purely LP-based, so it is by far the cheapest and the one that scales effortlessly to hundreds of genome-scale runs.
+## 'minNetMILP': exact minimal reaction count
 
-The catch is in the relaxation. Even with chain-length normalisation and IRLS refinement, an LP relaxation can keep more reactions than the exact integer optimum when `ATPM` maintenance flux dominates: 32 here against the true minimum of 16.
-
-## minNetMILP, the exact one
-
-Gives each candidate reaction a binary z_i tied to its flux, so that z_i = 0 pins the flux to zero, and minimises the weighted sum of z_i. That is the reaction count itself rather than a relaxation, which is why it finds 16 where minNetLP finds 27.
-
-It is a MILP. On the core model that is instant; on a genome-scale model it may not finish at all, so use gurobi or CPLEX and cap the effort with solveTime, in seconds, which defaults to 7200.
+'minNetMILP' assigns each free reaction i a binary indicator z_i in {0, 1} with lb_i * z_i <= v_i <= ub_i * z_i and minimizes sum_i w_i * z_i. SPECTRA automatically warm-starts the MILP from a polished 'minNetLP' solution and certifies binary indicator support (z >= 0.5) via an LP feasibility check plus minimal-l1 trace rescue. On genome-scale models, bound runtime with solveTime (seconds, default 7200); if the time limit is reached, the best feasible incumbent is returned:
 
 ```
-ex = spectraME(consistent, core, 1e-3, 'stoichiometry', [], 1, ...
-    'coreDirection', 'minNetMILP', 600, 0, {}, 0);
-fprintf('%d reactions\n', numel(ex.rxns));
+exMILP = spectraME(consistent, core, 1e-3, 'stoichiometry', ...
+    [], 1, [], 'minNetMILP', 60, 0, {}, 0);
+fprintf('minNetMILP: %d reactions\n', numel(exMILP.rxns));
 ```
 
-A solution found before the cap is returned even if it was not proven optimal. That is the normal outcome at genome scale, and the incumbent is still a far smaller model than minNetLP gives.
+## 'tradeOff': signed omics evidence
 
-## tradeOff, for evidence that cuts both ways
-
-The others treat a weight as a cost, so it must be non-negative. tradeOff treats it as evidence and takes any real number: positive pushes a reaction in, negative pushes it out. That is what you want when your omics data says some reactions are likely present and others likely absent.
+Whereas the other three formulations require non-negative cost weights, 'tradeOff' accepts signed real weights: positive values reward reaction inclusion, negative values penalize inclusion, and zero is neutral. Passing default +1 weights everywhere asks 'tradeOff' to include as much of the network as possible (87 reactions above); 'tradeOff' is intended for signed evidence containing both positive rewards and negative penalties:
 
 ```
-doubted = {'SUCDi','FRD7','FUM','MDH'};
+penalized = {'SUCDi', 'FRD7', 'FUM', 'MDH'};
 weights = ones(numel(consistent.rxns), 1);
-weights(findRxnIDs(consistent, doubted)) = -5;
+weights(findRxnIDs(consistent, penalized)) = -5;
 
-ex = spectraME(consistent, core, 1e-3, 'stoichiometry', weights, 1, ...
-    'coreDirection', 'tradeOff', [], 0, {}, 0);
-fprintf('%d reactions, of the doubted four still present: %s\n', ...
-    numel(ex.rxns), strjoin(intersect(doubted, ex.rxns)', ', '));
+exTradeOff = spectraME(consistent, core, 1e-3, 'stoichiometry', ...
+    weights, 1, [], 'tradeOff', 60, 0, {}, 0);
+fprintf('tradeOff: %d reactions | Penalized reactions kept: {%s}\n', ...
+    numel(exTradeOff.rxns), strjoin(intersect(penalized, exTradeOff.rxns)', ', '));
 ```
 
-All four penalised reactions are gone, and the rest stay because their +1 weights reward inclusion.
+## 'optimBiomass': trading objective flux against network flux
 
-That last part explains the 87 in the comparison above: with the default weights of +1 everywhere, tradeOff is asked to include as much as possible, so it keeps essentially the whole model. tradeOff with default weights is not a useful call. It only does something meaningful once the weights carry both signs.
-
-## optimBiomass, for growth
-
-Maximises the weighted objective flux minus the weighted absolute flux of everything else: reward the objective, charge for the rest. Use it when the extracted model needs to grow, not merely to be feasible.
-
-The reward on an objective reaction is its weight, not its coefficient in model.c. The objective is used only to find which reactions those are, so the weight is what controls the trade-off. And unlike the other formulations it charges for the absolute flux of every non-objective reaction, core reactions included, not just the ones it is free to drop.
-
-The weight has to be scaled against the model, and this is the part that catches people out. The reward is weight times objective flux, against a penalty of one per unit of flux everywhere else, and a genome-scale network at full growth carries hundreds of units of total flux. If the weight is too small, the optimum is simply not to grow at all.
+'optimBiomass' maximizes weighted flux through objective reactions (identified by model.c ~= 0, weighted by weights(b)) minus weighted absolute flux across all other reactions. Because a growing cell carries tens to hundreds of units of supporting metabolic flux per unit of biomass flux, the weight on the biomass reaction must exceed the total flux cost of the growth pathway before growth becomes optimal:
 
 ```
 for w = [1 100 1000 5000]
-    weights = ones(numel(consistent.rxns), 1);
-    weights(findRxnIDs(consistent, biomass)) = w;
+    wt = ones(numel(consistent.rxns), 1);
+    wt(findRxnIDs(consistent, biomass)) = w;
 
-    ex = spectraME(consistent, core, 1e-3, 'stoichiometry', weights, 1, ...
-        [], 'optimBiomass', [], 0, {}, 0);
+    exBio = spectraME(consistent, core, 1e-3, 'stoichiometry', ...
+        wt, 1, [], 'optimBiomass', [], 0, {}, 0);
 
     growth = 0;
-    if ismember(biomass, ex.rxns)
-        sol = optimizeCbModel(ex);
+    if ismember(biomass, exBio.rxns)
+        sol = optimizeCbModel(exBio);
         growth = sol.f;
     end
-    fprintf('weight %-6g %3d reactions, growth %.4f\n', ...
-        w, numel(ex.rxns), growth);
+    fprintf('biomass weight = %-6g -> %2d reactions, FBA growth = %.4f\n', ...
+        w, numel(exBio.rxns), growth);
 end
 ```
 
-Below roughly 1000 the biomass reaction is not even kept and the result is indistinguishable from minNetLP. Above it, growth jumps straight to the unconstrained maximum of 0.8739 and the model gains the reactions needed to support it.
-
-Always check that the extracted model actually grows rather than assuming the formulation arranged it.
+Always verify that the extracted model achieves positive FBA growth after choosing the objective weight:
 
 ```
-sol = optimizeCbModel(ex);
-assert(sol.f > 0, 'optimBiomass produced a model that cannot grow');
-fprintf('growth %.4f\n', sol.f);
+sol = optimizeCbModel(exBio);
+assert(sol.f > 0, 'Extracted model should achieve positive growth.');
+fprintf('Verified FBA growth: %.4f\n', sol.f);
 ```
 
-A weight of 1000 works here only because this model carries fluxes of order one and a biomass flux of order one. Scale it to your own model.
+## Summary of when to use each formulation
 
-## Coupling constraints
+Start with 'minNetLP' for fast, scalable extractions across many samples or conditions.
 
-All four build their problem from S, lb and ub. A constraint living in model.C — biomass coupling, or anything else coupleRxnList2Rxn wrote — is not in the problem unless you ask, through the useCoupling argument each of them takes last. It is off by default so that the formulations answer the conventional question, defined over the stoichiometry alone. gapfillCommunity and minimalMicrobiome turn it on, because for a community the coupling is the point. Tutorial_consistency has the worked comparison.
+Use 'minNetMILP' when minimizing reaction count is the primary goal and MILP solve time is acceptable.
 
-## Which one should I use?
+Use 'tradeOff' when omics data provides signed confidence scores (positive for expressed, negative for unexpressed).
 
-Start with minNetLP. It is the default, it solves a handful of warm-started LPs, and for most purposes a slightly larger model is not a problem.
-
-Use minNetMILP when the model size is the result you care about and you can afford a MILP.
-
-Use tradeOff when you have signed evidence, and not otherwise. With default weights it does nothing useful.
-
-Use optimBiomass when growth belongs in the objective. Any of them can return a growing model, by putting biomass in the core set or bounding it, but this is the one that trades biomass off against total flux.
+Use 'optimBiomass' when balancing biomass or objective production directly against total pathway flux.
 
 ## See also
 
-Tutorial_extraction, for the arguments these all share. Tutorial_gapfillForGrowth, where the choice of formulation decides what gets added. The functions used here are spectraME, minNet, tradeOff and optimBiomass.
+Tutorial_extraction: core sets, alternative solutions, and verification.
+
+Tutorial_gapfillForTasks: using any of the four formulations in task-based gap-filling.

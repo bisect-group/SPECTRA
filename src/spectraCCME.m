@@ -1,4 +1,6 @@
 function [Model, BlockedCoreRxns, LPs, selection] = spectraCCME(model, coreRxns, tol, consType, weights, nSol, altSolMethod, probType, solveTime, remGene, seed, useCoupling, inclusionCutoff, solverTol, indicatorGroups)
+% Checks consistency and extracts a context-specific model in a single pass.
+%
 % USAGE:
 %   [Model, BlockedCoreRxns, LPs, selection] = spectraCCME(model, coreRxns, tol, consType, weights, nSol, altSolMethod, probType, solveTime, remGene, seed, useCoupling, inclusionCutoff, solverTol, indicatorGroups)
 %
@@ -27,14 +29,15 @@ function [Model, BlockedCoreRxns, LPs, selection] = spectraCCME(model, coreRxns,
 %   remGene:         Remove unused genes from extracted model (Default: 0).
 %   seed:            Optional RNG seed for reproducibility (Default: []).
 %   useCoupling:     Honor coupling constraints model.C, d, dsense (Default: false).
-%   inclusionCutoff: Minimum absolute flux to retain a non-core reaction (Default: derived).
-%   solverTol:       LP/MILP feasibility & optimality (and integrality) tolerance,
-%                    or 'default' (Default: 1e-9).
+%   inclusionCutoff: Explicit flux cutoff to retain non-core reactions (Default:
+%                    derived for LP; binary-indicator LP certification for MILP).
+%   solverTol:       Solver tolerance scalar or 'default' (Default: 1e-9 for LP;
+%                    feasTol = 1e-8, optTol = 1e-8, intTol = 1e-9 for MILP).
 %   indicatorGroups: Optional MILP binary indicator groups (Default: {}).
 %
 % OUTPUTS:
 %   Model:           Extracted consistent model (or cell array when nSol > 1).
-%   BlockedCoreRxns: Core reactions blocked at tol in the input model.
+%   BlockedCoreRxns: Core reaction IDs blocked at tol in the input model.
 %   LPs:             Number of LPs solved (or cell array when nSol > 1).
 %   selection:       Group-selection struct when MILP binaries are used.
 %

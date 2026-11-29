@@ -1,39 +1,20 @@
 function [groupOf,nGroups,ungoverned] = resolveIndicatorGroups(indicatorGroups,dir0,n)
-% Works out which binary governs which reaction in a MILP formulation
+% Maps free reactions onto MILP binary indicator groups.
 %
 % USAGE:
-%
-%    [groupOf,nGroups,ungoverned] = resolveIndicatorGroups(indicatorGroups,dir0,n)
+%   [groupOf, nGroups, ungoverned] = resolveIndicatorGroups(indicatorGroups, dir0, n)
 %
 % INPUTS:
-%    indicatorGroups: Cell array of index vectors, one per group, giving the
-%                     reactions that share a single binary. Empty for the
-%                     usual formulation, one binary per free reaction.
-%    dir0:            Logical over the reactions, true where a reaction is
-%                     free to be dropped, i.e. where direction is 0. A
-%                     reaction given a direction is already forced in and
-%                     cannot also be selected over.
-%    n:               Number of reactions in the model.
+%   indicatorGroups: Cell array of reaction index vectors sharing a single binary,
+%                    or {} to assign one binary per free reaction.
+%   dir0:            Logical vector (n x 1) marking free (undirected) reactions.
+%   n:               Total number of reactions in the model.
 %
 % OUTPUTS:
-%    groupOf:         The group index of every reaction, 0 where no binary
-%                     governs it.
-%    nGroups:         How many binaries there are.
-%    ungoverned:      Logical over the reactions, true for the free ones no
-%                     binary governs. Nothing is deciding whether to keep
-%                     them, so nothing should discard them.
-%
-% NOTE:
-%    Sharing a binary between several reactions is what expresses a
-%    requirement that holds in several conditions at once: replicate the
-%    network once per condition, group each reaction's copies together, and
-%    the objective counts reactions while the constraints are satisfied
-%    separately in every condition. That is what minimalReactome does.
-%
-%    Naming one reaction per group is the other use, and it is what makes a
-%    selection problem over a handful of reactions tractable on a large
-%    model: one binary per organism in a community, say, rather than one per
-%    reaction. Every free reaction left out of the groups is kept.
+%   groupOf:         Group index (1..nGroups) for each reaction, or 0 if ungoverned.
+%   nGroups:         Total number of binary indicator variables.
+%   ungoverned:      Logical vector (n x 1) marking free reactions outside all
+%                    groups (retained unconditionally).
 %
 % .. Author:
 %       - Pavan Kumar S, BioSystems Engineering and control (BiSECt) lab, IIT Madras

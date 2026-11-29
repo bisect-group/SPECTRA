@@ -1,131 +1,108 @@
 # Gap-filling towards metabolic tasks
 
-A metabolic task states something a network must be able to do: take up these metabolites, produce those, carry flux through this reaction. This tutorial fills the gaps in a draft until it can perform a list of them.
+A metabolic task specifies a functional capability a network must support—such as regenerating ATP aerobically or anaerobically, or synthesizing an amino acid from minimal precursors. gapfillForTasks repairs a draft model by adding reactions from a universal reference model until every feasible task on a task list passes.
 
-Tasks are a stricter requirement than growth, and a more informative one. A model can grow while being unable to make half the amino acids; a task list says so.
-
-## The idea
-
-Requiring a model to perform a task is difficult to express as a constraint. Requiring it to contain a reaction is exactly what spectraME already does.
-
-So: compute, for each task, the reactions without which it becomes infeasible, and hand their union to the extraction as the core set. That is the step essentialReactionsForTasks performs.
-
-It is a necessary condition rather than a sufficient one. A task with two alternative routes has no essential reactions at all, since either route can be removed on its own, so forcing the essential set does not guarantee the task survives. It carries most of the weight cheaply, and the repair pass picks up the rest.
-
-## Setting up
+## Setup
 
 ```
-initCobraToolbox(false)
-changeCobraSolver('gurobi','all',0);
-% Assumes this live script is run from docs/Tutorials; edit if not.
+global CBTDIR
+if isempty(CBTDIR)
+    initCobraToolbox(false);
+end
+changeCobraSolver('gurobi', 'all', 0);
 spectraRoot = fileparts(fileparts(pwd));
-addpath(genpath(fullfile(spectraRoot,'src')));
+if exist(fullfile(spectraRoot, 'src'), 'dir')
+    addpath(genpath(fullfile(spectraRoot, 'src')));
+end
 
-model = readCbModel('ecoli_core_model.mat');
-universal = model;
+universal = readCbModel('ecoli_core_model.mat');
 ```
 
-## Writing a task
+## Building and checking metabolic tasks
 
-A task is built from the metabolites it may take up, the ones it may produce, and any reactions it adds for the duration of the check.
+Build tasks with metabolicTask and taskEquation. When a task is checked via taskConstraints, all existing boundary exchanges on the model are closed, supply (--> met) and sink (met -->) reactions are opened for the task's inputs and outputs with non-negative rate bounds ([0, 1000] by default), and equations are added temporarily. At least one output or equation must carry a positive lower bound so the zero-flux vector cannot satisfy the task trivially.
+
+Here we define aerobic ATP regeneration, anaerobic ATP regeneration, and a negative control (shouldFail = true, requiring ATP hydrolysis with no carbon or energy input):
 
 ```
-hydrolysis = taskEquation({'atp[c]','h2o[c]','adp[c]','pi[c]','h[c]'}, ...
+hydrolysis = taskEquation({'atp[c]', 'h2o[c]', 'adp[c]', 'pi[c]', 'h[c]'}, ...
                           [-1 -1 1 1 1], [1 1000]);
 
-AER = {'glc-D[e]','o2[e]','pi[e]','h2o[e]','h[e]'};
-OUT = {'co2[e]','h2o[e]','h[e]','ac[e]','etoh[e]','for[e]'};
+AER = {'glc-D[e]', 'o2[e]', 'pi[e]', 'h2o[e]', 'h[e]'};
+OUT = {'co2[e]', 'h2o[e]', 'h[e]', 'ac[e]', 'etoh[e]', 'for[e]'};
 
 t1 = metabolicTask('atp_aerobic', 'inputs', AER, 'outputs', OUT, ...
                    'equations', hydrolysis);
-t2 = metabolicTask('atp_anaerobic', 'inputs', AER(~strcmp(AER,'o2[e]')), ...
+t2 = metabolicTask('atp_anaerobic', 'inputs', AER(~strcmp(AER, 'o2[e]')), ...
                    'outputs', OUT, 'equations', hydrolysis);
-tasks = [t1; t2];
-```
+t3 = metabolicTask('no_free_atp', 'inputs', {}, 'outputs', OUT, ...
+                   'equations', hydrolysis, 'shouldFail', true);
+tasks = [t1; t2; t3];
 
-Two details are worth pausing on.
-
-The equation is ATP hydrolysis, forced to run at a rate of at least 1. That is how you ask whether the network can make ATP: demand that it be spent, and it can only be spent if something regenerates it.
-
-Bounds default to [0 1000] — allowed, never required — so a task with no positive lower bound anywhere is satisfied by the all-zero flux vector and passes trivially. metabolicTask warns when you build one.
-
-The inputs and outputs are not exchange reactions, which is why the lower bound is 0 rather than -1000. taskConstraints adds an input as "--> met" rather than as an exchange "met <=>", so positive flux is uptake and the bounds read as uptake rates directly.
-
-## Check the universal model first
-
-Always do this before gap-filling. A task the universal model cannot perform can never be gap-filled towards, because there is nothing to add that would help, and it will sit in the results as a permanent failure.
-
-```
 checkTasks(universal, tasks);
 ```
 
-gapfillForTasks checks anyway and skips what it cannot use, with a warning. Checking first tells you whether the list or the model is at fault.
+Always check tasks against universal first: any positive task that universal itself cannot perform cannot be repaired by borrowing reactions from universal (and is automatically skipped with a warning by gapfillForTasks).
 
-## The essential reactions
+## Finding task-essential reactions
+
+essentialReactionsForTasks identifies reactions in universal whose deletion makes at least one positive task infeasible. Their union forms the Step-1 core reaction set:
 
 ```
 [core, perTask] = essentialReactionsForTasks(universal, tasks);
+fprintf('Total task-essential reactions: %d\n', numel(core));
 ```
 
-Only a reaction carrying flux in some feasible solution can be essential: if a solution leaves it at zero, fixing it to zero keeps that solution available. The search therefore starts from the reactions one solution uses and shrinks that set by repeatedly minimising total flux, which rules out in a single LP every reaction another route can avoid. Only the survivors are tested one at a time, which is the expensive part.
+Aerobic ATP production has alternative respiratory and fermentative routes (only 1 essential reaction), whereas anaerobic ATP production relies on fermentation (12 essential reactions). Because tasks with parallel routes may have few or zero essential reactions, forcing the essential set is necessary but not always sufficient—which is why gapfillForTasks follows Step 1 with a Step-2 per-task repair pass.
 
-The spread between tasks is informative. Aerobic ATP production usually has very few essential reactions, because almost every step has an alternative; anaerobic ATP has many more, because fermentation is a narrow path. A task with none is a task the core set cannot speak for.
+## Repairing a gapped draft with gapfillForTasks
 
-## A draft with gaps
+Delete four reactions from universal and repair the resulting draft:
 
 ```
-knock = {'CYTBD','ACALD','GLUSy','AKGDH'};
+knock = {'CYTBD', 'ACALD', 'GLUSy', 'AKGDH'};
 draft = removeRxns(universal, knock, 'metFlag', false);
 checkTasks(draft, tasks);
+
+result = gapfillForTasks(draft, universal, tasks, 1e-3, 'minNetMILP', {}, 300, 0);
+disp(result.summary);
+fprintf('Added reactions: %s\n', strjoin(result.added', ', '));
 ```
 
-Both tasks now fail.
+Restoring 'ACALD' alone suffices for the draft to satisfy every task; alternative pathways in the draft cover the remaining deletions.
 
-## Gap-fill
-
-```
-result = gapfillForTasks(draft, universal, tasks, 1e-3);
-
-disp(result.summary)
-fprintf('added: %s\n', strjoin(result.added', ', '));
-```
+gapfillForTasks supports all four network inference formulations ('minNetMILP', 'minNetLP', 'tradeOff', and 'optimBiomass') for its Step-1 spectraCCME core extraction, followed by exact 'minNetMILP' task-by-task repair in Step 2:
 
 ```
-% 1 reactions added to a 91-reaction draft
-%   performs 2 of 2 usable tasks
-% added: ACALD
+resLP = gapfillForTasks(draft, universal, tasks, 1e-3, 'minNetLP', {}, 300, 0);
+fprintf('probType = minNetLP -> %d added (%s), %d/%d tasks satisfied\n', ...
+    numel(resLP.added), strjoin(resLP.added', ', '), ...
+    numel(resLP.satisfied), numel(resLP.satisfied) + numel(resLP.unsatisfied));
 ```
 
-One reaction restores both tasks. Three of the four removed were not needed: the network has other ways to run the TCA cycle and to make glutamate, which is the point of gap-filling towards tasks rather than towards a particular reaction list.
+## Parsing a tab-separated task sheet (parseTaskList)
 
-## The two passes
-
-gapfillForTasks works in two steps, and the second is why this is not just an extraction.
-
-The core solve forces in the reactions no task can do without. That is necessary but not sufficient, for the reason given at the top: a task with alternative routes contributes nothing to the core set, so it can still fail afterwards.
-
-The repair pass then goes task by task over whatever still fails, inside that task's own constraints, minimising the count of reactions not already present. Inside those constraints the model is already forced to perform the task, so that minimisation gives the cheapest repair directly. Repair always uses minNetMILP whatever the core solve used, because repairing one task is a small problem and counting reactions exactly is what that formulation is for.
-
-Either pass can be turned off with coreSolve and repair, and an already-computed core set can be passed as essentialRxns to skip recomputing it.
-
-## Reading a published task list
-
-Task lists are published as tab-separated files with columns ID, DESCRIPTION, SHOULD FAIL, IN, IN LB, IN UB, OUT, OUT LB, OUT UB, EQU, EQU LB, EQU UB, with metabolites written as name[compartment].
+Published metabolic task collections (such as RAVEN / Human-GEM task sheets) are distributed as tab-separated files resolving metabolites by name[compartment] against model.metNames and model.mets. Below we write a self-contained two-row TSV file, parse it with parseTaskList, and verify it on universal:
 
 ```
-[tasks, unresolved] = parseTaskList('metabolicTasks_Essential.txt', model);
+tsvFile = [tempname '.tsv'];
+fid = fopen(tsvFile, 'w');
+fprintf(fid, 'ID\tDESCRIPTION\tSHOULD FAIL\tIN\tIN LB\tIN UB\tOUT\tOUT LB\tOUT UB\tEQU\tEQU LB\tEQU UB\n');
+fprintf(fid, 'ENER\tAerobic ATP\t\tD-Glucose[e];O2[e];Phosphate[e];H2O[e];H[e]\t0\t1000\tCO2[e];H2O[e];H[e]\t0\t1000\tATP[c] + H2O[c] => ADP[c] + Phosphate[c] + H[c]\t1\t1000\n');
+fprintf(fid, 'CTRL\tATP from nothing\t1\t\t\t\tCO2[e];H2O[e];H[e]\t0\t1000\tATP[c] + H2O[c] => ADP[c] + Phosphate[c] + H[c]\t1\t1000\n');
+fclose(fid);
+
+[parsedTasks, unresolved] = parseTaskList(tsvFile, universal);
+delete(tsvFile);
+
+fprintf('Parsed %d tasks (%d unresolved)\n', numel(parsedTasks), numel(unresolved));
+checkTasks(universal, parsedTasks);
 ```
 
-References resolve by metabolite name and compartment, not by identifier, because the lists are written against no particular namespace. Anything the model does not have is reported in unresolved and its task is skipped by default — it could never be performed, so keeping it only produces failures no gap-fill could repair.
-
-Some lists are written against a convention where something common may always enter or leave and is then omitted, usually oxygen or water. freeInputs and freeOutputs let those through:
-
-```
-[tasks, ~] = parseTaskList('tasks.txt', model, true, {'O2[s]'}, {'H2O[s]'});
-```
-
-Both loosen every task, and a loose enough task passes for the wrong reason. Check them against the list's SHOULD FAIL controls, which are its negative controls: a model that can perform them is leaking.
+When a published task sheet omits ubiquitous cofactors (such as oxygen or water), supply them via the optional freeInputs and freeOutputs arguments of parseTaskList, and verify that SHOULD FAIL negative controls continue to fail.
 
 ## See also
 
-Tutorial_gapfillForGrowth, for the same idea with growth as the requirement. The functions used here are metabolicTask, taskEquation, checkTasks, essentialReactionsForTasks, gapfillForTasks and parseTaskList.
+Tutorial_gapfillForGrowth: gap-filling a draft model towards growth across media.
+
+Tutorial_minimalReactome: finding the smallest reaction subset that still performs a task list.

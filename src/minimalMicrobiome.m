@@ -1,93 +1,32 @@
 function result = minimalMicrobiome(community, varargin)
-% Finds the smallest subset of a community that still does the job
+% Identifies the smallest subset of community organisms satisfying growth and production targets.
 %
 % USAGE:
-%
-%    result = minimalMicrobiome(community, varargin)
+%   result = minimalMicrobiome(community, varargin)
 %
 % INPUTS:
-%    community:        Structure returned by buildCommunityModel. Its
-%                      biomass coupling is what makes an absent organism
-%                      truly absent, so a community built with 'couple'
-%                      false will keep organisms that contribute nothing
-%                      but phantom flux.
+%   community:             Structure returned by buildCommunityModel (built with
+%                          couple = true so absent organisms carry no metabolic flux).
 %
-% OPTIONAL INPUTS (name/value pairs):
-%    products:         The community exchange reactions whose production
-%                      must be kept, as a cell array of reaction IDs or a
-%                      struct array with fields rxn and weight, for when
-%                      one product matters more than another. With none
-%                      given only the growth requirement applies.
-%                      (Default: none)
-%    growthFraction:   Fraction of the full community's growth the minimal
-%                      one must keep. (Default: 0.8)
-%    productFraction:  Fraction of its production the minimal one must
-%                      keep. (Default: 0.8)
-%    growthOptimumFraction: While measuring how much the full community can
-%                      produce, hold each organism to this fraction of its
-%                      own growth. Sub-optimal growth is the more realistic
-%                      setting and gives higher production. (Default: 0.99)
-%    required:         Cell array of organisms that must be kept whatever
-%                      the objective says. (Default: none)
-%    tol:              Flux threshold handed to the extraction, and the
-%                      flux a required organism's anchor must carry.
-%                      (Default: 1e-4)
-%    solveTime:        Maximum runtime for the mixed-integer solve, in
-%                      seconds. (Default: 300)
-%    seed:             Seed for the extraction's random coefficients. There
-%                      is nothing random to seed here, since those
-%                      coefficients belong to the direction phase and with
-%                      no core reactions that phase has nothing to settle;
-%                      it is passed through for the sake of consistency.
-%                      (Default: none)
+% OPTIONAL INPUTS:
+%   products:              Target community exchange reaction IDs (cell array of char)
+%                          or struct array with fields rxn and weight (Default: {}).
+%   growthFraction:        Fraction of full-community growth required (Default: 0.8).
+%   productFraction:       Fraction of full-community production required (Default: 0.8).
+%   growthOptimumFraction: Per-organism growth fraction maintained while measuring
+%                          full-community production capacity (Default: 0.99).
+%   required:              Cell array of organism names forced to remain present
+%                          (Default: {}).
+%   tol:                   Flux threshold for extraction and required anchors
+%                          (Default: 1e-4).
+%   solveTime:             MILP time limit in seconds (Default: 300).
+%   seed:                  Optional RNG seed (Default: []).
 %
 % OUTPUTS:
-%    result:           Structure with fields:
-%
-%                        * community - the minimal community, with the
-%                          absent organisms removed
-%                        * present, absent - the organisms kept and dropped
-%                        * membership - struct array of name and present
-%                        * growth, production - what the minimal community
-%                          achieves
-%                        * requiredGrowth, requiredProduction - what it had
-%                          to reach
-%                        * fullGrowth, fullProduction - what the whole
-%                          community achieved
-%                        * summary - a readable multi-line summary, as char
-%
-% EXAMPLE:
-%
-%    ::
-%
-%        community = buildCommunityModel(models, names, 'poolMedium', medium);
-%        result = minimalMicrobiome(community, ...
-%            'products', {'EX_but[u]'}, 'productFraction', 0.9);
-%        disp(result.summary)
-%
-% NOTE:
-%    This is a selection problem over organisms, and it maps onto the
-%    extraction machinery directly. Give each organism's anchor a binary
-%    through indicatorGroups and weight it 1, weight everything else 0, and
-%    minimising the weighted count becomes minimising the number of
-%    organisms present. The biomass coupling does the rest: an organism
-%    whose binary is off cannot grow, and so carries no flux anywhere.
-%
-%    The requirements are measured before they are imposed. The full
-%    community is solved for its growth, then for how much it can produce
-%    while each organism keeps growthOptimumFraction of its own growth, and
-%    the minimal community is held to a fraction of each. Asking for a
-%    fraction of something unmeasured would make the result depend on the
-%    units of the biomass reaction.
-%
-%    Membership is read off the binaries rather than off the fluxes of the
-%    result, because the two are not the same thing: an organism whose
-%    binary is off can still carry a trace of flux below the threshold, and
-%    one whose binary is on need not carry any.
-%
-%    Follows Raghu, A. K., Palanikumar, I. and Raman, K. (2024), Designing
-%    function-specific minimal microbiomes from large microbial
-%    communities, npj Systems Biology and Applications 10, 46.
+%   result:                Struct with fields community, present, absent,
+%                          membership, growth, production, requiredGrowth,
+%                          requiredProduction, fullGrowth, fullProduction,
+%                          and summary.
 %
 % .. Author:
 %       - Pavan Kumar S, BioSystems Engineering and control (BiSECt) lab, IIT Madras

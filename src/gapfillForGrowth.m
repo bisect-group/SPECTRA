@@ -1,110 +1,38 @@
 function result = gapfillForGrowth(draft,universal,media,minGrowth,objectiveRxn,tol,probType,freeRxns,solveTime,seed,weights)
-% Adds reactions until a draft grows in every medium of a panel
+% Repairs a draft model by adding reactions from a universal model until it grows across a panel of media.
 %
 % USAGE:
-%
-%    result = gapfillForGrowth(draft,universal,media,minGrowth,objectiveRxn,tol,probType,freeRxns,solveTime,seed,weights)
+%   result = gapfillForGrowth(draft, universal, media, minGrowth, objectiveRxn, tol, probType, freeRxns, solveTime, seed, weights)
 %
 % INPUTS:
-%    draft:             COBRA model structure that does not yet grow
-%                       everywhere.
-%    universal:         COBRA model structure to borrow reactions from. The
-%                       draft's reactions are expected to be among them;
-%                       any that are not cannot be kept and are reported.
-%    media:             Struct array, one entry per medium, with fields:
-%
-%                         * rxns - exchange reaction IDs to open, as a cell
-%                           array of char
-%                         * lb - lower bound for each, as a numeric vector
-%                         * label - name for the medium (optional; defaults
-%                           to its position, as 'medium 1')
-%
-%                       Every exchange not named is closed. A medium is
-%                       defined as much by what it withholds as by what it
-%                       supplies.
+%   draft:        COBRA model structure with metabolic gaps.
+%   universal:    Reference COBRA model structure supplying candidate reactions.
+%   media:        Struct array (one entry per medium) with fields rxns (exchange
+%                 reaction IDs to open), lb (lower bounds), and optional label.
+%                 All unlisted exchange reactions are closed.
 %
 % OPTIONAL INPUTS:
-%    minGrowth:         Growth rate to demand, as a lower bound on the
-%                       objective reaction (Default: 0.1). Pass [] to demand
-%                       no particular rate, in which case anything above
-%                       1e-6 counts as growth. A plausible rate rather than
-%                       a numerical floor: the point is a model that grows,
-%                       and one scraping along at 1e-6 does not. Replace it
-%                       with a measured rate where you have one.
-%    objectiveRxn:      Reaction whose flux counts as growth (Default: the
-%                       single reaction in the universal model's objective;
-%                       an error if that is ambiguous).
-%    tol:               Flux threshold handed to spectraME (Default: 1e-4).
-%    probType:          'minNetMILP' (Default) or 'minNetLP'. 'tradeOff' is
-%                       refused: it requires every included reaction to
-%                       carry at least tol, while a growth solution needs
-%                       trace fluxes far below that, so it is infeasible at
-%                       every tolerance.
-%    freeRxns:          Further reaction IDs that cost nothing to include,
-%                       beyond the draft's own and the universal model's
-%                       exchanges, which are always free. (Default: none)
-%    solveTime:         Maximum runtime per MILP, in seconds (Default: 300).
-%    seed:              Seed for spectraME's random coefficients. Leave it
-%                       out to draw them unseeded. (Default: none)
-%    weights:           Struct array with fields rxn and weight, setting
-%                       what particular reactions cost rather than the
-%                       usual nothing for what the draft already has and
-%                       one for everything else. The usual reason is
-%                       sequence evidence: a reaction the organism's genome
-%                       supports should cost less than one it does not, so
-%                       that the fill prefers it. A weight of zero makes a
-%                       reaction free, which is what freeRxns does, and a
-%                       large weight all but rules one out. Applied last,
-%                       so it overrides both the draft and freeRxns.
-%                       (Default: none)
+%   minGrowth:    Minimum growth rate enforced as a lower bound on objectiveRxn
+%                 (Default: 0.1; pass [] to require any positive growth > 1e-6).
+%   objectiveRxn: Growth reaction ID (Default: single nonzero objective reaction
+%                 in universal).
+%   tol:          Flux threshold passed to spectraME (Default: 1e-4).
+%   probType:     'minNetMILP' (default) or 'minNetLP'.
+%   freeRxns:     Additional reaction IDs costing zero beyond draft and exchange
+%                 reactions (Default: {}).
+%   solveTime:    Time limit per MILP solve in seconds (Default: 300).
+%   seed:         Optional RNG seed for reproducibility (Default: []).
+%   weights:      Struct array with fields rxn and weight overriding candidate
+%                 non-negative reaction costs (Default: []).
 %
 % OUTPUTS:
-%    result:            Structure with fields:
-%
-%                         * model - the gap-filled model, the draft plus
-%                           what was added
-%                         * added - reaction IDs taken from the universal
-%                           model, sorted
-%                         * satisfied - labels of the media the result
-%                           grows in
-%                         * unsatisfied - labels of the media it still
-%                           does not
-%                         * failed - struct mapping a medium's label to why
-%                           its solve failed, where one did
-%                         * missingFromUniversal - draft reactions absent
-%                           from the universal model, which could not be
-%                           carried over
-%                         * summary - a readable multi-line summary, as char
-%
-% EXAMPLE:
-%
-%    ::
-%
-%        M9 = {'EX_pi(e)','EX_h2o(e)','EX_h(e)','EX_nh4(e)','EX_o2(e)','EX_co2(e)'};
-%        carbon = {'EX_glc(e)','EX_ac(e)','EX_succ(e)'};
-%        media = struct('label',{},'rxns',{},'lb',{});
-%        for i = 1:numel(carbon)
-%            media(i).label = carbon{i};
-%            media(i).rxns  = [M9, carbon(i)];
-%            media(i).lb    = [-1000*ones(1,numel(M9)), -10];
-%        end
-%        result = gapfillForGrowth(draft, universal, media);
-%
-% NOTE:
-%    The growth requirement is a bound on the objective reaction, not a
-%    large tol. The two are easy to confuse, because making biomass the
-%    core reaction and raising tol to a growth rate does appear to work. It
-%    also silently demands that same rate of every other core reaction,
-%    which breaks as soon as you supply one. Keeping them apart
-%    additionally makes the answer stop moving with tol: on iJO1366 the
-%    same 15 reactions come back at every tolerance from 1e-4 to 1e-7.
-%
-%    Media are worked through in order, and what one medium adds is free
-%    for the next, so the panel is filled jointly rather than
-%    independently.
+%   result:       Struct with fields model, added, satisfied, unsatisfied,
+%                 failed, missingFromUniversal, and summary.
 %
 % .. Author:
 %       - Pavan Kumar S, BioSystems Engineering and control (BiSECt) lab, IIT Madras
+%
+% .. See also: gapfillForTasks, gapfillCommunity, spectraME
 
 if ~exist('minGrowth', 'var')
     minGrowth = 0.1;

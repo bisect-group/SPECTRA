@@ -1,4 +1,6 @@
 function [Model, LPS] = spectraME2(model, core, tol, weights, nSol, remGene, solverTol)
+% Extracts a context-specific model on the pure thermodynamic cone (unbounded flux magnitudes).
+%
 % USAGE:
 %   [Model, LPS] = spectraME2(model, core, tol, weights, nSol, remGene, solverTol)
 %
@@ -9,8 +11,8 @@ function [Model, LPS] = spectraME2(model, core, tol, weights, nSol, remGene, sol
 %
 % OPTIONAL INPUTS:
 %   tol:       Minimum absolute flux required for core reactions (Default: 1e-4).
-%   weights:   Non-negative weights for non-core reactions (Default: ones(n, 1)).
-%   nSol:      Number of alternative solutions required (Default: 1).
+%   weights:   Non-negative weights for reactions (Default: ones(n, 1)).
+%   nSol:      Number of alternative solutions via 'coreDirection' (Default: 1).
 %   remGene:   Remove unused genes from extracted model (Default: 0).
 %   solverTol: LP feasibility and optimality tolerance, or 'default' (Default: 1e-9).
 %

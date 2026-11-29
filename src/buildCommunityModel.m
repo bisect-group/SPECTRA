@@ -1,179 +1,64 @@
 function community = buildCommunityModel(models, organisms, varargin)
-% Joins models into one network whose units trade metabolites via a pool
+% Joins multiple COBRA models into one community network exchanging metabolites via pools.
 %
 % USAGE:
-%
-%    community = buildCommunityModel(models, organisms, varargin)
+%   community = buildCommunityModel(models, organisms, varargin)
 %
 % INPUTS:
-%    models:             Cell array of COBRA model structures, one per unit.
-%                        They are not modified.
-%    organisms:          Cell array of short names, one per model, in the
-%                        same order. These become the tag on every reaction
-%                        and metabolite, so they must be unique and must not
-%                        contain '__'.
+%   models:              Cell array of COBRA model structures, one per unit (not modified).
+%   organisms:           Cell array of unique unit identifiers in the same order
+%                        (must not contain '__').
 %
-% OPTIONAL INPUTS (name/value pairs):
-%    mode:               How to build the pool, 'pooled' or 'shared'.
-%                        'pooled' gives each unit a private external
-%                        compartment and a transport reaction per
-%                        exchangeable metabolite, which can be bounded per
-%                        unit, and allows several pools. 'shared' has the
-%                        units share the external compartment outright: one
-%                        row per exchangeable metabolite for the whole
-%                        community, no transports and only one pool. For a
-%                        hundred units across a few thousand metabolites
-%                        that saves a hundred thousand reactions, which is
-%                        the difference between a model that can be built
-%                        and one that cannot. (Default: 'pooled')
-%    pools:              Struct array with fields name and units, saying
-%                        which units meet in each pool. A pool is named by a
-%                        string that is not a unit, and a unit may belong to
-%                        more than one. Every unit must be in at least one:
-%                        a unit in no pool can exchange nothing and cannot
-%                        grow. (Default: one pool, named by
-%                        sharedCompartment, holding every unit)
-%    environment:        Cell array of the pools carrying exchange reactions.
-%                        Required when there is more than one pool: a pool
-%                        that merely links two units must stay closed, or
-%                        they could bypass the rest of the system.
-%                        (Default: the single pool)
-%    databases:          A model of everything a unit may draw on. Give one
-%                        model struct to use it for every unit, a cell array
-%                        of one per unit in the order of organisms (with []
-%                        where a unit has none), or a struct array with
-%                        fields organism and model. The unit then holds the
-%                        whole database, bounded by its own model where the
-%                        two agree, and the extra reactions are recorded in
-%                        databaseReactions as candidates to gap-fill in.
-%                        (Default: none)
-%    biomassReactions:   Cell array of the anchor reaction of each unit, in
-%                        the order of organisms. (Default: the unit's
-%                        objective, else a reaction named biomass*)
-%    sharedMetabolites:  Cell array of metabolites to leave untagged, so
-%                        that every unit uses the same one. Rarely wanted,
-%                        but a database with a single 'biomass' metabolite
-%                        drained by one community-wide exchange needs it.
-%                        (Default: none)
-%    poolMedium:         Struct array with fields met, lb and ub, bounding
-%                        the exchange between a pool and the environment.
-%                        met is the metabolite as the unit models spell it.
-%                        Anything unnamed keeps its default bounds, which
-%                        are export-only. (Default: none, so the community
-%                        takes up nothing)
-%    linkBounds:         Struct array bounding what may cross between a unit
-%                        and a pool. This is where measured uptake and
-%                        secretion rates go. Two ways to name the link:
-%
-%                          * field rxn - one transport, named
-%                            TR_<metabolite>_<pool>__<unit>, which is the
-%                            per-unit statement a measured rate makes
-%                          * field met - the metabolite as the unit models
-%                            spell it, which bounds every unit's transport
-%                            of it alike
-%
-%                        A struct array may mix the two; rxn wins where both
-%                        match. Only meaningful when mode is 'pooled', since
-%                        otherwise there is nothing to bound. (Default:
-%                        [-1000 1000] for every link)
-%    sharedCompartment:  Name of the default pool. (Default: 'u')
-%    externalCompartment: The compartment whose metabolites are
-%                        exchangeable: a char naming one for every unit, or
-%                        a cell array of one per unit in the order of
-%                        organisms. Left out, each unit's is worked out from
-%                        the model, which matters because the units need not
-%                        agree - one may call it 'e' and another
-%                        'extracellular'. (Default: worked out per unit)
-%    metaboliteKey:      Function handle. Given a metabolite identifier,
-%                        returns the name of the thing it *is*, so that two
-%                        units naming the same compound differently still
-%                        meet in the pool. The default strips the
-%                        compartment, which resolves 'glc-D[e]' and
-%                        'glc-D_e' to the same 'glc-D' but cannot reconcile
-%                        identifiers from different namespaces. Supply this
-%                        when joining models from collections that do not
-%                        share one. (Default: strip the compartment)
-%    couple:             Whether to tie each unit's reactions to its own
-%                        anchor. Without this a unit that is not growing can
-%                        still run its metabolism and feed the others.
-%                        (Default: true)
-%    couplingFactor:     Flux allowed per unit of anchor flux. (Default:
-%                        1000, the published value for a biomass anchor)
-%    couplingThreshold:  Flux allowed at zero anchor flux. (Default: 0.01)
-%    check:              Whether to measure each anchor and report a coupling
-%                        that would throttle its unit. One LP for the
-%                        community, and one more for each unit that reads
-%                        below the point where coupling stops biting.
-%                        (Default: true)
-%    modelId:            Identifier of the joined model. (Default: 'community')
+% OPTIONAL INPUTS:
+%   mode:                'pooled' (default: private external compartment per unit
+%                        plus per-metabolite transport reactions, allowing multiple
+%                        pools and per-unit linkBounds) or 'shared' (single shared
+%                        external compartment without intermediate transports).
+%   pools:               Struct array with fields name and units specifying which
+%                        units meet in each pool (Default: one pool named by
+%                        sharedCompartment containing all units).
+%   environment:         Cell array of pool names carrying boundary exchange
+%                        reactions (Default: the single pool; required when
+%                        multiple pools are given).
+%   databases:           Universal database(s) of candidate reactions per unit:
+%                        a single model struct, a cell array matching organisms,
+%                        or a struct array with fields organism and model (Default: []).
+%   biomassReactions:    Cell array of anchor reaction IDs per unit (Default:
+%                        each model's single objective reaction, or a single
+%                        biomass* reaction).
+%   sharedMetabolites:   Cell array of metabolite IDs left untagged across units
+%                        (Default: {}).
+%   poolMedium:          Struct array with fields met, lb, and ub bounding pool
+%                        exchanges; unnamed pool exchanges remain export-only
+%                        [0, 1000] (Default: []).
+%   linkBounds:          Struct array bounding unit-to-pool transport reactions in
+%                        'pooled' mode, keyed either by field rxn
+%                        ('TR_<metabolite>_<pool>__<unit>') or by field met
+%                        (Default: [-1000, 1000] on every transport).
+%   sharedCompartment:   Name of the default pool (Default: 'u').
+%   externalCompartment: External compartment ID as a char (all units) or cell
+%                        array (one per unit) (Default: inferred per unit).
+%   metaboliteKey:       Function handle mapping a metabolite ID to a canonical
+%                        compound key across namespaces (Default: strip compartment).
+%   couple:              Linearly couple each unit's reactions to its anchor via
+%                        ``|v_i| <= couplingFactor * v_anchor + couplingThreshold``
+%                        in model.C, d, dsense (Default: true).
+%   couplingFactor:      Flux permitted per unit of anchor flux (Default: 1000).
+%   couplingThreshold:   Flux permitted at zero anchor flux (Default: 0.01).
+%   check:               Measure each unit's anchor capacity on the joined model
+%                        and warn if coupling throttles the unit (Default: true).
+%   modelId:             Identifier assigned to the joined model (Default: 'community').
 %
 % OUTPUTS:
-%    community:          Struct describing the joined model, with fields:
-%
-%                          * model - the joined COBRA model
-%                          * organisms - the unit names, in order
-%                          * units - struct array with one entry per unit,
-%                            holding name, anchor, anchorSource,
-%                            anchorCapacity, externalCompartment, rxns,
-%                            draftRxns and databaseRxns
-%                          * biomassReactions - the anchor of each unit, in
-%                            the order of organisms
-%                          * communityExchanges - the pool exchange reactions
-%                          * pools - the struct array used
-%                          * poolMetabolites - struct array of name, mets
-%                            and keys
-%                          * mode - how the pool was built, 'pooled' or
-%                            'shared'
-%                          * draftReactions, databaseReactions - where a
-%                            database was supplied, the reactions that came
-%                            from the unit's own model and the ones only the
-%                            database has, as cell arrays in the order of
-%                            organisms
-%                          * couplingFactor, couplingThreshold - as used, or
-%                            empty when couple was false
-%
-% EXAMPLE:
-%
-%    ::
-%
-%        model = readCbModel('ecoli_core_model.mat');
-%        medium = struct('met', {'glc-D[e]','o2[e]','nh4[e]','pi[e]'}, ...
-%                        'lb',  {-10, -1000, -1000, -1000}, ...
-%                        'ub',  {1000, 1000, 1000, 1000});
-%        community = buildCommunityModel({model, model}, {'org1','org2'}, ...
-%            'poolMedium', medium);
-%        sol = optimizeCbModel(community.model);
-%
-%        % the same community, sharing the external compartment outright
-%        compact = buildCommunityModel({model, model}, {'org1','org2'}, ...
-%            'mode', 'shared', 'poolMedium', medium);
-%
-% NOTE:
-%    In 'pooled' mode each unit keeps a private external compartment and a
-%    transport reaction moves each exchangeable metabolite between it and
-%    the pool. Because the transport belongs to one unit it can be bounded
-%    per unit, and several pools can coexist, so the units need not all meet
-%    in the same place. In 'shared' mode the units share the external
-%    compartment itself and there are no transports, so there is nothing to
-%    bound per unit and only one pool is possible.
-%
-%    The unit's own exchange reactions do not survive: each becomes the link
-%    to the pool it corresponds to. Only the exchanges facing the external
-%    compartment are replaced - a demand or sink inside the cell is also a
-%    reaction with a single metabolite, and an anchor that only consumes
-%    looks exactly like one, so dropping every such reaction would delete
-%    it. Anything entering or leaving the whole system does so through a
-%    pool exchange, and those are export-only until poolMedium says
-%    otherwise. A community built without a medium therefore cannot grow,
-%    which is deliberate: a joined model that silently supplies everything
-%    is the more dangerous default.
-%
-%    The compartmentalised layout, the biomass coupling and its parameters
-%    follow the joint FBA formulation used for minimal microbiomes in Raghu
-%    et al. (2024), npj Systems Biology and Applications 10, 46.
+%   community:           Struct with fields model, organisms, units,
+%                        biomassReactions, communityExchanges, pools,
+%                        poolMetabolites, mode, draftReactions, databaseReactions,
+%                        couplingFactor, and couplingThreshold.
 %
 % .. Author:
 %       - Pavan Kumar S, BioSystems Engineering and control (BiSECt) lab, IIT Madras
+%
+% .. See also: buildMultiTissueModel, gapfillCommunity, minimalMicrobiome, communityDecompose
 
 parser = inputParser();
 parser.addParameter('mode', 'pooled', @ischar);

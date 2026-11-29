@@ -1,13 +1,15 @@
 Metabolic tasks
 ===============
 
-A task states something a network must be able to do: take up these
-metabolites, produce those, carry flux through this reaction.
+Defines, evaluates, and extracts essential reactions for metabolic tasks—
+functional specifications stating which substrates may enter, which products
+must or may leave, and which temporary reaction equations must carry flux.
 
-``essentialReactionsForTasks`` is what makes tasks usable by the extraction.
-Requiring a model to perform a task is difficult to express as a constraint,
-but requiring it to contain a reaction is what ``spectraME`` already does, so
-the reactions without which a task becomes infeasible become its core set.
+:func:`~src.essentialReactionsForTasks` identifies reactions whose deletion
+renders at least one task infeasible, converting functional requirements into a
+core reaction set for :func:`~src.spectraME`, :func:`~src.spectraCCME`, or
+:func:`~src.gapfillForTasks`. :func:`~src.parseTaskList` loads published
+tab-separated task sheets and resolves metabolites by name and compartment.
 
 .. automodule:: src
    :members: metabolicTask, taskEquation, taskIsForced, taskConstraints,

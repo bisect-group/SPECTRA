@@ -1,76 +1,52 @@
 Network inference formulations
 ==============================
 
-What the extraction optimises. ``minNetLP`` minimises weighted total
-absolute flux (using ``"With-Chain"`` median-normalised weights and
-warm-started IRLS), ``minNetMILP`` the weighted reaction count itself,
-``tradeOff`` maximises net weight so that evidence can push a reaction in or
-out, and ``optimBiomass`` rewards the objective reactions and charges for
-everything else.
+Defines the optimization problems solved during Stage 2 of model extraction:
 
-Note that because ``tradeOff`` maximises :math:`\sum w_i z_i` subject only to
-mass balance and bounds, any disconnected internal stoichiometrically
-balanced cycle (Type III loop) with net positive weight can circulate flux of
-at least ``tol`` independently of the core set and exchanges. In both
-``minNetMILP`` and ``tradeOff``, the extracted subnetwork takes the union of
-core reactions, switched-on binary indicators (``z >= 0.5``), and reactions
-carrying flux at or above ``inclusionCutoff`` (``tol * 1e-7``), while
-``pathwayExclusion`` cuts act strictly over the switched-on indicator sets.
+- ``'minNetLP'``: Minimizes weighted total absolute flux using degree-2
+  chain-length multipliers, median-normalized non-negative weights,
+  warm-started Split-Variable iteratively reweighted :math:`\ell_1` (IRLS), and
+  LP support consistency certification.
+- ``'minNetMILP'``: Minimizes the weighted count of active binary indicators
+  with non-negative weights.
+- ``'tradeOff'``: Maximizes the net weight of active binary indicators,
+  accepting signed real weights (positive rewards, zero neutral, negative
+  penalties). Because ``tradeOff`` maximizes :math:`\sum_i w_i z_i` subject to
+  mass balance and bounds, any disconnected internal stoichiometrically
+  balanced cycle with net positive weight can circulate flux of at least
+  ``tol`` independently of the core set and boundary exchanges.
+- ``'optimBiomass'``: Maximizes weighted flux through objective reactions
+  (``model.c ~= 0``) minus weighted absolute flux through all other reactions,
+  followed by LP support consistency certification.
 
-Each formulation builds its own solver problem out of ``model.S``, so a
-constraint that is not in ``S`` is not in the problem unless it is put
-there. ``couplingRows`` is what puts it there: it reads a model's coupling
-constraints -- the ``C``, ``d`` and ``dsense`` fields that
-``coupleRxnList2Rxn`` writes -- and returns them as rows of the problem,
-padded to its width.
+Warm-starting and MILP support certification
+--------------------------------------------
 
-It is **off by default**, and every routine here takes a ``useCoupling``
-argument to turn it on. Flux consistency, and the extractions built on it,
-are conventionally defined over the stoichiometry alone: that is what
-fastcc, FASTCORE, FASTERCC and swiftcore all answer, and a comparison
-against them has to answer the same question. A coupling constraint is a
-modelling device rather than stoichiometry, so a reaction blocked only by
-one is not blocked in the network -- it is blocked in that
-parameterisation.
+When ``x0`` and ``prevSols`` are empty, both ``minNetMILP`` and ``tradeOff``
+automatically compute a sparse ``minNetLP`` solution and polish it into a
+feasible MIP start. After the MILP solve, when ``inclusionCutoff`` is omitted
+(``[]``), support is certified from the switched-on binary indicators
+(``z >= 0.5``) via an LP feasibility check plus a minimal-:math:`\ell_1` trace
+rescue LP if sub-tolerance cofactor fluxes are required. Passing an explicit
+scalar ``inclusionCutoff`` retains the union of ``z >= 0.5`` and reactions with
+``|v| >= inclusionCutoff``. ``pathwayExclusion`` cuts always act over the
+switched-on binary indicator sets.
 
-Switch it on when the parameterisation is the point. A community model ties
-each unit's reactions to its own anchor through ``C``, and an extraction
-ignoring that is free to run a unit's metabolism while the unit is not
-growing, which is the whole thing the coupling forbids; ``gapfillCommunity``
-and ``minimalMicrobiome`` therefore ask for it. Switch it on, too, whenever
-the answer has to agree with ``optimizeCbModel`` on the same model, since
-that honours ``C`` always. On a toy community whose consumer cannot grow,
-FBA puts a transport's range at ``[-0.01, 0]`` while a check ignoring ``C``
-reports it able to carry 0.1.
+Solver tolerances, indicator groups, and coupling
+-------------------------------------------------
 
-A model with no such fields gives no rows either way.
+:func:`~src.lpTolerances` (default ``feasTol = 1e-9, optTol = 1e-9``) and
+:func:`~src.milpTolerances` (default ``feasTol = 1e-8, optTol = 1e-8,
+intTol = 1e-9``) pass tolerances per solve without modifying global COBRA
+session settings; pass ``solverTol = 'default'`` to return ``{}`` and keep
+session defaults.
 
-The linear and mixed-integer formulations hand their tolerances to each solve
-rather than setting them globally, assembled by ``lpTolerances`` and
-``milpTolerances``. Pass ``solverTol = 'default'`` to either helper (or any
-caller) to return ``{}`` and leave the active COBRA session / solver
-tolerances untouched. The integrality tolerance is the one that decides what
-the MILP answer contains and
-the one most easily overlooked: a binary is tied to its reaction by
-:math:`lb_i y_i \le v_i \le ub_i y_i`, so a binary sitting at the
-tolerance and still counted as zero permits a flux of
-:math:`\text{tol} \cdot ub_i` -- at a solver's usual 1e-5 and the usual
-bound of 1000, a flux of 0.01, far above ``inclusionCutoff``. Reactions the
-solver switched *off* would then read as carrying flux and be kept. The
-feasibility tolerance is the complementary failure: too loose, and a core
-reaction is present but cannot carry the flux it was required to. Both are
-silent, which is why the default is 1e-9, the floor the solvers accept,
-rather than their own looser settings.
-
-Sharing a binary between several reactions, through ``indicatorGroups``, is
-how a requirement that holds in several conditions at once is expressed:
-replicate the network once per condition, group each reaction's copies
-together, and the objective counts reactions while the constraints are
-satisfied separately in every condition. Naming one reaction per group is
-the other use, and it is what makes a selection problem tractable on a
-large model -- one binary per organism of a community, say, rather than one
-per reaction. Every free reaction left out of the groups keeps no binary
-and is therefore kept.
+:func:`~src.resolveIndicatorGroups` maps free reactions onto shared MILP
+binaries when ``indicatorGroups`` is supplied (for multi-condition problems in
+:func:`~src.minimalReactome` or organism-level binaries in
+:func:`~src.minimalMicrobiome`); free reactions outside all groups receive no
+binary and are retained unconditionally. :func:`~src.couplingRows` appends
+``model.C``, ``model.d``, and ``model.dsense`` rows when ``useCoupling = true``.
 
 .. automodule:: src
    :members: minNet, tradeOff, optimBiomass, resolveIndicatorGroups, couplingRows, milpTolerances, lpTolerances, assertCoreProgress

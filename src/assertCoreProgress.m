@@ -1,36 +1,21 @@
 function stalls = assertCoreProgress(remaining, before, stalls, tol, limit)
-% Stops a direction phase that is feasible but getting nowhere
+% Halts an iterative core-direction loop that makes no progress across consecutive rounds.
 %
 % USAGE:
-%
-%    stalls = assertCoreProgress(remaining, before, stalls, tol, limit)
+%   stalls = assertCoreProgress(remaining, before, stalls, tol, limit)
 %
 % INPUTS:
-%    remaining: Logical over the reactions, true for the core reactions the
-%               direction phase has still to push above the threshold.
-%    before:    How many were left at the start of this round.
-%    stalls:    How many rounds in a row have cleared nothing so far.
+%   remaining: Logical mask of unsettled core reactions.
+%   before:    Count of unsettled core reactions at the start of the round.
+%   stalls:    Number of consecutive rounds that settled zero reactions.
 %
 % OPTIONAL INPUTS:
-%    tol:       The flux threshold in force, for the message. (Default: NaN)
-%    limit:     How many fruitless rounds to allow before giving up.
-%               (Default: 3)
+%   tol:       Active flux threshold reported in the error message (Default: NaN).
+%   limit:     Maximum consecutive stalled rounds allowed before raising an error
+%              (Default: 3).
 %
 % OUTPUTS:
-%    stalls:    The updated count, zero where this round cleared something.
-%
-% NOTE:
-%    The direction phase loops until every core reaction carries at least a
-%    tenth of tol, which assumes each round clears at least one. An LP that
-%    is feasible but cannot lift a reaction that far breaks the assumption,
-%    and the loop then runs forever on an LP that keeps succeeding. A
-%    coupling constraint is the case that brings it about in practice: a
-%    unit whose anchor cannot carry flux has every one of its reactions
-%    capped at couplingThreshold, so a core reaction of that unit is
-%    feasible at 0.01 and unreachable at a tol above it.
-%
-%    An all-NaN flux vector, which is what an infeasible LP gives, is the
-%    other failure and is caught where it arises rather than here.
+%   stalls:    Updated stall counter (reset to 0 when progress was made).
 %
 % .. Author:
 %       - Pavan Kumar S, BioSystems Engineering and control (BiSECt) lab, IIT Madras

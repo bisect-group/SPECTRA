@@ -1,108 +1,34 @@
 function result = gapfillCommunity(community, varargin)
-% Gap-fills every unit of a community at once, from their own databases
+% Jointly gap-fills all units of a community model from their candidate databases.
 %
 % USAGE:
-%
-%    result = gapfillCommunity(community, varargin)
+%   result = gapfillCommunity(community, varargin)
 %
 % INPUTS:
-%    community:        Structure returned by buildCommunityModel, whose
-%                      units each hold a database of reactions they may
-%                      draw on. That is what passing 'databases' to
-%                      buildCommunityModel arranges: the unit then holds
-%                      the whole database, and the reactions only the
-%                      database has are the candidates to be filled in.
+%   community:        Community structure returned by buildCommunityModel with
+%                     'databases' supplied.
 %
-% OPTIONAL INPUTS (name/value pairs):
-%    coreRxns:         Cell array of reactions the result must keep, named
-%                      as the community model names them, that is tagged by
-%                      their unit. (Default: none beyond the anchors)
-%    anchorsAreCore:   Whether each unit's anchor reaction is required.
-%                      This is what makes every unit grow, rather than only
-%                      the ones that happen to be cheapest to grow.
-%                      (Default: true)
-%    weights:          Struct array with fields rxn and weight, overriding
-%                      the cost of keeping particular reactions. The usual
-%                      reason is sequence evidence: a reaction the
-%                      organism's genome supports should cost less than one
-%                      it does not. (Default: none)
-%    exchangeWeight:   What a community exchange costs. Left out it follows
-%                      the formulation: 1 for 'minNetMILP', which counts
-%                      reactions, and 0 for 'minNetLP', which sums flux and
-%                      would otherwise charge a unit for the uptake of
-%                      everything that shares a pool with it. (Default: by
-%                      formulation)
-%    tol:              Minimum flux a core reaction must carry.
-%                      (Default: 1e-4)
-%    probType:         'minNetMILP' (Default) or 'minNetLP'. The LP
-%                      minimises total weighted flux rather than a count,
-%                      so it is a relaxation: quick, and usually larger.
-%                      'tradeOff' is refused for the same reason
-%                      gapfillForGrowth refuses it - it requires every
-%                      included reaction to carry at least tol, and growth
-%                      needs trace fluxes far below that.
-%    consistencyCheck: Whether to drop the blocked reactions of the joined
-%                      model before gap-filling. Worth its cost: a database
-%                      reaction that cannot carry flux in this community is
-%                      not a candidate, and removing it shrinks the
-%                      problem. (Default: true)
-%    keepDraft:        Whether to keep every reaction a unit already had,
-%                      whether or not the solution uses it. This is what
-%                      separates gap-filling from extraction: the
-%                      formulation returns the smallest network meeting the
-%                      requirement, which would otherwise throw away parts
-%                      of the draft that carry no flux under this medium.
-%                      (Default: true)
-%    solveTime:        Maximum runtime for the solve, in seconds.
-%                      (Default: 300)
-%    seed:             Seed for spectraME's random coefficients. Leave it
-%                      out to draw them unseeded. (Default: none)
+% OPTIONAL INPUTS:
+%   coreRxns:         Additional unit-tagged reaction IDs forced to carry flux
+%                     (Default: {}).
+%   anchorsAreCore:   Require every unit's anchor reaction to carry at least tol
+%                     of flux (Default: true).
+%   weights:          Struct array with fields rxn and weight overriding
+%                     non-negative reaction costs (Default: []).
+%   exchangeWeight:   Cost assigned to community exchange reactions (Default: 1
+%                     for 'minNetMILP', 0 for 'minNetLP').
+%   tol:              Minimum absolute flux for core reactions (Default: 1e-4).
+%   probType:         'minNetMILP' (default) or 'minNetLP'.
+%   consistencyCheck: Remove blocked reactions from the joined community before
+%                     gap-filling (Default: true).
+%   keepDraft:        Retain all original draft reactions even if unused under
+%                     the current medium (Default: true).
+%   solveTime:        MILP time limit in seconds (Default: 300).
+%   seed:             Optional RNG seed for reproducibility (Default: []).
 %
 % OUTPUTS:
-%    result:           Structure with fields:
-%
-%                        * community - the gap-filled community, with its
-%                          bookkeeping narrowed to the reactions that
-%                          survived
-%                        * added - cell array in the order of
-%                          community.organisms, each holding the reactions
-%                          that unit took from its database, named as the
-%                          unit's own model names them
-%                        * core - the reactions the extraction was required
-%                          to keep
-%                        * blockedCore - core reactions the consistency
-%                          check found could not carry flux, and which were
-%                          therefore not required
-%                        * summary - a readable multi-line summary, as char
-%
-% EXAMPLE:
-%
-%    ::
-%
-%        medium = struct('met', {'glc-D[e]','nh4[e]','pi[e]','h2o[e]'}, ...
-%                        'lb',  {-10, -1000, -1000, -1000}, ...
-%                        'ub',  {1000, 1000, 1000, 1000});
-%        community = buildCommunityModel({draftA, draftB}, {'a','b'}, ...
-%            'databases', universal, 'poolMedium', medium);
-%        result = gapfillCommunity(community);
-%        disp(result.summary)
-%        units = communityDecompose(result.community);
-%
-% NOTE:
-%    Gap-filling the units together rather than one at a time lets a gap in
-%    one be closed by another's secretion instead of by a new reaction,
-%    which is why the joint result is the smaller one. What a unit already
-%    has costs nothing, so the solver is free to keep all of it; what only
-%    its database has costs one, so it adds as little as it can. Transports
-%    between a unit and a pool cost nothing either, because in the other
-%    pooling mode the units simply share the compartment, and charging for
-%    cross-feeding in one mode but not the other would make the two
-%    disagree.
-%
-%    Follows the community-scale gap-filling of S, P. K. et al. (2026),
-%    bioRxiv 2026.04.02.716249, whose community formulation in turn follows
-%    Giannari, D., Ho, C. H. and Mahadevan, R. (2021), PLOS Computational
-%    Biology 17(6), e1009060.
+%   result:           Struct with fields community, added, core, blockedCore,
+%                     and summary.
 %
 % .. Author:
 %       - Pavan Kumar S, BioSystems Engineering and control (BiSECt) lab, IIT Madras

@@ -6,141 +6,140 @@
 .S3 { border-left: 1px solid rgb(217, 217, 217); border-right: 1px solid rgb(217, 217, 217); border-top: 1px solid rgb(217, 217, 217); border-bottom: 0px none rgb(33, 33, 33); border-radius: 4px 4px 0px 0px; padding: 6px 45px 0px 13px; line-height: 18.004px; min-height: 0px; white-space: nowrap; color: rgb(33, 33, 33); font-family: Menlo, Monaco, Consolas, "Courier New", monospace; font-size: 14px;  }
 .S4 { border-left: 1px solid rgb(217, 217, 217); border-right: 1px solid rgb(217, 217, 217); border-top: 0px none rgb(33, 33, 33); border-bottom: 0px none rgb(33, 33, 33); border-radius: 0px; padding: 0px 45px 0px 13px; line-height: 18.004px; min-height: 0px; white-space: nowrap; color: rgb(33, 33, 33); font-family: Menlo, Monaco, Consolas, "Courier New", monospace; font-size: 14px;  }
 .S5 { border-left: 1px solid rgb(217, 217, 217); border-right: 1px solid rgb(217, 217, 217); border-top: 0px none rgb(33, 33, 33); border-bottom: 1px solid rgb(217, 217, 217); border-radius: 0px 0px 4px 4px; padding: 0px 45px 4px 13px; line-height: 18.004px; min-height: 0px; white-space: nowrap; color: rgb(33, 33, 33); font-family: Menlo, Monaco, Consolas, "Courier New", monospace; font-size: 14px;  }
-.S6 { margin: 10px 10px 9px 4px; padding: 0px; line-height: 21px; min-height: 0px; white-space: pre-wrap; color: rgb(33, 33, 33); font-family: Helvetica, Arial, sans-serif; font-style: normal; font-size: 14px; font-weight: 400; text-align: left;  }</style></head><body><div class = rtcContent><h1  class = 'S0'><span>Gap-filling towards growth in a medium</span></h1><div  class = 'S1'><span>A draft reconstruction usually cannot do everything the organism can. This tutorial closes the difference against a growth requirement: the model must grow in each of a panel of media.</span></div><div  class = 'S1'><span>That is the setting of a Biolog-style phenotyping experiment. You know which carbon sources the organism grows on, your draft fails on some of them, and you want the smallest set of additions that fixes every one.</span></div><h2  class = 'S2'><span>The shape of the problem</span></h2><div  class = 'S1'><span>For each medium: close every exchange, open the ones the medium names, and demand growth. Then ask the extraction for the cheapest set of reactions that makes it feasible, charging nothing for what the draft already has.</span></div><div  class = 'S1'><span>The core set is just the biomass reaction. Everything else follows from the bound placed on it, which is the part most worth understanding — see "Growth is a bound, not a tolerance" below.</span></div><h2  class = 'S2'><span>Setting up</span></h2><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S3'><span style="white-space: pre"><span >initCobraToolbox(false)</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >changeCobraSolver(</span><span style="color: #a709f5;">'gurobi'</span><span >,</span><span style="color: #a709f5;">'all'</span><span >,0);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span style="color: #008013;">% Assumes this live script is run from docs/Tutorials; edit if not.</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >spectraRoot = fileparts(fileparts(pwd));</span></span></div></div><div class="inlineWrapper"><div  class = 'S5'><span style="white-space: pre"><span >addpath(genpath(fullfile(spectraRoot,</span><span style="color: #a709f5;">'src'</span><span >)));</span></span></div></div></div><h2  class = 'S2'><span>A worked example</span></h2><div  class = 'S1'><span>The textbook E. coli core model, across three carbon sources.</span></div><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S3'><span style="white-space: pre"><span >model = readCbModel(</span><span style="color: #a709f5;">'ecoli_core_model.mat'</span><span >);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >universal = model;</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >biomass = universal.rxns{universal.c ~= 0};</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'>&nbsp;</div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >SALTS  = {</span><span style="color: #a709f5;">'EX_pi(e)'</span><span >,</span><span style="color: #a709f5;">'EX_h2o(e)'</span><span >,</span><span style="color: #a709f5;">'EX_h(e)'</span><span >,</span><span style="color: #a709f5;">'EX_nh4(e)'</span><span >,</span><span style="color: #a709f5;">'EX_o2(e)'</span><span >,</span><span style="color: #a709f5;">'EX_co2(e)'</span><span >};</span></span></div></div><div class="inlineWrapper"><div  class = 'S5'><span style="white-space: pre"><span >CARBON = {</span><span style="color: #a709f5;">'EX_glc(e)'</span><span >,</span><span style="color: #a709f5;">'EX_ac(e)'</span><span >,</span><span style="color: #a709f5;">'EX_succ(e)'</span><span >};</span></span></div></div></div><div  class = 'S6'><span>A medium is a set of exchange reactions to open and the lower bound to open each to. Everything not named is closed, and that matters: a medium is defined as much by what it withholds as by what it supplies, and a model's default bounds usually leave far more open than you intend.</span></div><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S3'><span style="white-space: pre"><span >media = struct(</span><span style="color: #a709f5;">'label'</span><span >,{},</span><span style="color: #a709f5;">'rxns'</span><span >,{},</span><span style="color: #a709f5;">'lb'</span><span >,{});</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span style="color: #0e00ff;">for </span><span >i = 1:numel(CARBON)</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >    media(i).label = CARBON{i};</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >    media(i).rxns  = [SALTS, CARBON(i)];</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >    media(i).lb    = [-1000*ones(1,numel(SALTS)), -10];</span></span></div></div><div class="inlineWrapper"><div  class = 'S5'><span style="white-space: pre"><span style="color: #0e00ff;">end</span></span></div></div></div><h2  class = 'S2'><span>A draft with gaps</span></h2><div  class = 'S1'><span>Knock four reactions out, and it grows nowhere.</span></div><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S3'><span style="white-space: pre"><span >knock = {</span><span style="color: #a709f5;">'ENO'</span><span >,</span><span style="color: #a709f5;">'ACONTb'</span><span >,</span><span style="color: #a709f5;">'SUCDi'</span><span >,</span><span style="color: #a709f5;">'NH4t'</span><span >};</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >draft = removeRxns(universal, knock, </span><span style="color: #a709f5;">'metFlag'</span><span >, false);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >fprintf(</span><span style="color: #a709f5;">'draft: %d reactions, universal: %d\n'</span><span >, </span><span style="color: #0e00ff;">...</span></span></div></div><div class="inlineWrapper"><div  class = 'S5'><span style="white-space: pre"><span >    numel(draft.rxns), numel(universal.rxns));</span></span></div></div></div><h2  class = 'S2'><span>Gap-fill</span></h2><div  class = 'S1'><span>One call. Media are worked through in order, and what one medium adds is free for the next, so the panel is filled jointly rather than independently.</span></div><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S3'><span style="white-space: pre"><span >result = gapfillForGrowth(draft, universal, media, 0.1, biomass);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'>&nbsp;</div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >disp(result.summary)</span></span></div></div><div class="inlineWrapper"><div  class = 'S5'><span style="white-space: pre"><span >fprintf(</span><span style="color: #a709f5;">'added: %s\n'</span><span >, strjoin(result.added', </span><span style="color: #a709f5;">', '</span><span >));</span></span></div></div></div><div  class = 'S6'><span>All four holes come back and the model grows in 3 of 3 media:</span></div><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S3'><span style="white-space: pre"><span style="color: #008013;">% 4 reactions added to a 91-reaction draft</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span style="color: #008013;">%   grows in 3 of 3 media</span></span></div></div><div class="inlineWrapper"><div  class = 'S5'><span style="white-space: pre"><span style="color: #008013;">% added: ACONTb, ENO, NH4t, SUCDi</span></span></div></div></div><div  class = 'S6'><span>On a draft this small the answer is exactly what was removed. At genome scale it will not be, which is the subject of a later section.</span></div><h2  class = 'S2'><span>Growth is a bound, not a tolerance</span></h2><div  class = 'S1'><span>minGrowth puts a lower bound on the biomass reaction. tol stays at whatever any other extraction would use.</span></div><div  class = 'S1'><span>The alternative — making biomass the core reaction and raising tol to the growth rate — appears to work and does not. tol is the flux every core reaction must carry, so setting it to 0.1 to mean "grow at 0.1" also demands 0.1 through every other core reaction you name, which is rarely what you meant. Keeping the two apart also makes the answer stop moving with the tolerance:</span></div><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S3'><span style="white-space: pre"><span style="color: #0e00ff;">for </span><span >tol = [1e-3 1e-4 1e-5]</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >    r = gapfillForGrowth(draft, universal, media, 0.1, biomass, tol);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >    fprintf(</span><span style="color: #a709f5;">'tol=%.0e -&gt; %d reactions added\n'</span><span >, tol, numel(r.added));</span></span></div></div><div class="inlineWrapper"><div  class = 'S5'><span style="white-space: pre"><span style="color: #0e00ff;">end</span></span></div></div></div><h2  class = 'S2'><span>Why the essential reactions are free, not core</span></h2><div  class = 'S1'><span>In the tasks tutorial the essential reactions become the core set. Here they do not, and the difference is what is being required.</span></div><div  class = 'S1'><span>There, the task is the requirement and cannot be written as a constraint, so it has to be converted into reactions that must be present. Here, growth is a constraint already — a bound on one reaction — so there is nothing to convert. Reactions known to be essential for growth are still worth naming, but as reactions that cost nothing to include rather than ones forced in. That is what freeRxns is for:</span></div><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S3'><span style="white-space: pre"><span style="color: #008013;">% essential = ... % e.g. by single reaction deletion in each medium</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span style="color: #008013;">% result = gapfillForGrowth(draft, universal, media, 0.1, biomass, ...</span></span></div></div><div class="inlineWrapper"><div  class = 'S5'><span style="white-space: pre"><span style="color: #008013;">%                           1e-4, 'minNetMILP', essential);</span></span></div></div></div><div  class = 'S6'><span>Forcing them in instead would over-constrain the problem, since a reaction essential in one medium need not be essential in another.</span></div><h2  class = 'S2'><span>At genome scale</span></h2><div  class = 'S1'><span>The same workflow on iJO1366 across twelve M9 carbon sources — glucose, acetate, succinate, glycerol, galactose, malate, fumarate, pyruvate, ribose, xylose, fructose and lactate — with a draft made by deleting 150 random non-exchange reactions. Measured with Gurobi:</span></div><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S3'><span style="white-space: pre"><span style="color: #008013;">%                                Reactions   Added   Media grown in</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span style="color: #008013;">%   universal                         2583       -          12 / 12</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span style="color: #008013;">%   draft                             2433       -           0 / 12</span></span></div></div><div class="inlineWrapper"><div  class = 'S5'><span style="white-space: pre"><span style="color: #008013;">%   gap-filled (minNetMILP)           2451      18          12 / 12</span></span></div></div></div><div  class = 'S6'><span>About a second. Eighteen reactions, where 150 were removed: the draft is repaired, not restored. Every one of the 18 was among the 150, but the other 132 were never needed to grow in these media, so nothing asks for them back.</span></div><div  class = 'S1'><span>That is the central caveat of gap-filling towards growth. It gives you a model that grows, not the model you started from. If you want the rest back, growth is not the requirement to use — tasks are.</span></div><h2  class = 'S2'><span>Why not tradeOff</span></h2><div  class = 'S1'><span>gapfillForGrowth refuses problemType 'tradeOff' rather than letting it fail at solve time. tradeOff requires every included reaction to carry at least tol, and a growth solution needs trace fluxes far below that, so it is infeasible at every tolerance, with or without the growth bound.</span></div><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S3'><span style="white-space: pre"><span style="color: #0e00ff;">try</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >    gapfillForGrowth(draft, universal, media, 0.1, biomass, 1e-4, </span><span style="color: #a709f5;">'tradeOff'</span><span >);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span style="color: #0e00ff;">catch </span><span >err</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >    fprintf(</span><span style="color: #a709f5;">'refused, as it should be: %s\n'</span><span >, err.identifier);</span></span></div></div><div class="inlineWrapper"><div  class = 'S5'><span style="white-space: pre"><span style="color: #0e00ff;">end</span></span></div></div></div><h2  class = 'S2'><span>See also</span></h2><div  class = 'S1'><span>Tutorial_gapfillForTasks, for the same idea with tasks as the requirement. The functions used here are gapfillForGrowth, spectraME and checkExtraction.</span></div>
+.S6 { border-left: 1px solid rgb(217, 217, 217); border-right: 1px solid rgb(217, 217, 217); border-top: 1px solid rgb(217, 217, 217); border-bottom: 1px solid rgb(217, 217, 217); border-radius: 4px 4px 0px 0px; padding: 6px 45px 4px 13px; line-height: 18.004px; min-height: 0px; white-space: nowrap; color: rgb(33, 33, 33); font-family: Menlo, Monaco, Consolas, "Courier New", monospace; font-size: 14px;  }
+.S7 { color: rgb(33, 33, 33); padding: 10px 0px 6px 17px; background: rgb(255, 255, 255) none repeat scroll 0% 0% / auto padding-box border-box; font-family: Menlo, Monaco, Consolas, "Courier New", monospace; font-size: 14px; overflow-x: hidden; line-height: 17.234px;  }
+/* Styling that is common to warnings and errors is in diagnosticOutput.css */.embeddedOutputsErrorElement {    min-height: 18px;    max-height: 550px;}
+.embeddedOutputsErrorElement .diagnosticMessage-errorType {    overflow: auto;}
+.embeddedOutputsErrorElement.inlineElement {}
+.embeddedOutputsErrorElement.rightPaneElement {}
+/* Styling that is common to warnings and errors is in diagnosticOutput.css */.embeddedOutputsWarningElement {    min-height: 18px;    max-height: 550px;}
+.embeddedOutputsWarningElement .diagnosticMessage-warningType {    overflow: auto;}
+.embeddedOutputsWarningElement.inlineElement {}
+.embeddedOutputsWarningElement.rightPaneElement {}
+/* Copyright 2015-2023 The MathWorks, Inc. *//* In this file, styles are not scoped to rtcContainer since they could be in the Dojo Tooltip */.diagnosticMessage-wrapper {    font-family: Menlo, Monaco, Consolas, "Courier New", monospace;    font-size: 12px;}
+.diagnosticMessage-wrapper.diagnosticMessage-warningType {    /*This fallback value will be used for appdesigner warnings*/    color: var(--rtc-warning-output-color, var(--mw-color-matlabWarning));}
+.diagnosticMessage-wrapper.diagnosticMessage-warningType a {    /*This fallback value will be used for appdesigner warnings*/    color: var(--rtc-warning-output-color, var(--mw-color-matlabWarning));    text-decoration: underline;}
+.rtcThemeDefaultOverride .diagnosticMessage-wrapper.diagnosticMessage-warningType,.rtcThemeDefaultOverride .diagnosticMessage-wrapper.diagnosticMessage-warningType a {    color: var(--mw-color-matlabWarning) !important;}
+.diagnosticMessage-wrapper.diagnosticMessage-errorType {    /*This fallback value will be used in appdesigner error tooltip text*/    color: var(--rtc-error-output-color, var(--mw-color-matlabErrors));}
+.diagnosticMessage-wrapper.diagnosticMessage-errorType a {    /*This fallback value will be used in appdesigner error tooltip text*/    color: var(--rtc-error-output-color, var(--mw-color-matlabErrors));    text-decoration: underline;}
+.rtcThemeDefaultOverride .diagnosticMessage-wrapper.diagnosticMessage-errorType,.rtcThemeDefaultOverride .diagnosticMessage-wrapper.diagnosticMessage-errorType a {    color: var(--mw-color-matlabErrors) !important;}
+.diagnosticMessage-wrapper .diagnosticMessage-messagePart,.diagnosticMessage-wrapper .diagnosticMessage-causePart {    white-space: pre-wrap;}
+.diagnosticMessage-wrapper .diagnosticMessage-stackPart {    white-space: pre;}
+.embeddedOutputsTextElement,.embeddedOutputsVariableStringElement {    white-space: pre;    word-wrap:  initial;    min-height: 18px;    max-height: 550px;}
+.embeddedOutputsTextElement .textElement,.embeddedOutputsVariableStringElement .textElement {    overflow: auto;}
+.textElement,.rtcDataTipElement .textElement {    padding-top: 2px;}
+.embeddedOutputsTextElement.inlineElement,.embeddedOutputsVariableStringElement.inlineElement {}
+.inlineElement .textElement {}
+.embeddedOutputsTextElement.rightPaneElement,.embeddedOutputsVariableStringElement.rightPaneElement {    min-height: 16px;}
+.rightPaneElement .textElement {    padding-top: 2px;    padding-left: 9px;}
+.S8 { border-left: 1px solid rgb(217, 217, 217); border-right: 1px solid rgb(217, 217, 217); border-top: 1px solid rgb(217, 217, 217); border-bottom: 0px none rgb(33, 33, 33); border-radius: 0px; padding: 6px 45px 0px 13px; line-height: 18.004px; min-height: 0px; white-space: nowrap; color: rgb(33, 33, 33); font-family: Menlo, Monaco, Consolas, "Courier New", monospace; font-size: 14px;  }
+.S9 { border-left: 1px solid rgb(217, 217, 217); border-right: 1px solid rgb(217, 217, 217); border-top: 0px none rgb(33, 33, 33); border-bottom: 1px solid rgb(217, 217, 217); border-radius: 0px; padding: 0px 45px 4px 13px; line-height: 18.004px; min-height: 0px; white-space: nowrap; color: rgb(33, 33, 33); font-family: Menlo, Monaco, Consolas, "Courier New", monospace; font-size: 14px;  }
+.S10 { border-left: 1px solid rgb(217, 217, 217); border-right: 1px solid rgb(217, 217, 217); border-top: 1px solid rgb(217, 217, 217); border-bottom: 1px solid rgb(217, 217, 217); border-radius: 0px; padding: 6px 45px 4px 13px; line-height: 18.004px; min-height: 0px; white-space: nowrap; color: rgb(33, 33, 33); font-family: Menlo, Monaco, Consolas, "Courier New", monospace; font-size: 14px;  }
+.S11 { margin: 10px 10px 9px 4px; padding: 0px; line-height: 21px; min-height: 0px; white-space: pre-wrap; color: rgb(33, 33, 33); font-family: Helvetica, Arial, sans-serif; font-style: normal; font-size: 14px; font-weight: 400; text-align: left;  }</style></head><body><div class = rtcContent><h1  class = 'S0'><span>Gap-filling towards growth in a medium</span></h1><div  class = 'S1'><span>Draft metabolic reconstructions often fail to grow in media where the organism is experimentally known to grow (for example, across a Biolog carbon-source panel). gapfillForGrowth repairs a draft model by adding the lowest-cost set of reactions from a universal reference model so that the repaired model achieves a target growth rate (minGrowth) in every medium of a panel.</span></div><h2  class = 'S2'><span>Setup</span></h2><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S3'><span style="white-space: pre"><span style="color: #0e00ff;">global </span><span >CBTDIR</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span style="color: #0e00ff;">if </span><span >isempty(CBTDIR)</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >    initCobraToolbox(false);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span style="color: #0e00ff;">end</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >changeCobraSolver(</span><span style="color: #a709f5;">'gurobi'</span><span >, </span><span style="color: #a709f5;">'all'</span><span >, 0);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >spectraRoot = fileparts(fileparts(pwd));</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span style="color: #0e00ff;">if </span><span >exist(fullfile(spectraRoot, </span><span style="color: #a709f5;">'src'</span><span >), </span><span style="color: #a709f5;">'dir'</span><span >)</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >    addpath(genpath(fullfile(spectraRoot, </span><span style="color: #a709f5;">'src'</span><span >)));</span></span></div></div><div class="inlineWrapper"><div  class = 'S5'><span style="white-space: pre"><span style="color: #0e00ff;">end</span></span></div></div></div><h2  class = 'S2'><span>Defining a panel of growth media</span></h2><div  class = 'S1'><span>Each entry of media specifies the exchange reactions to open (rxns), their uptake lower bounds (lb), and an optional label. Every exchange reaction not listed in a medium has its lower bound closed to 0, ensuring the model consumes only nutrients explicitly supplied by that medium:</span></div><div class="CodeBlock"><div class="inlineWrapper outputs"><div  class = 'S6'><span style="white-space: pre"><span >universal = readCbModel(</span><span style="color: #a709f5;">'ecoli_core_model.mat'</span><span >);</span></span></div><div  class = 'S7'><div class="inlineElement eoOutputWrapper disableDefaultGestureHandling embeddedOutputsTextElement" uid="C60A4ED8" prevent-scroll="true" data-testid="output_0" tabindex="-1" style="width: 1145px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;"><div class="textElement eoOutputContent" tabindex="-1" data-previous-available-width="1108" data-previous-scroll-height="17" data-hashorizontaloverflow="false" style="max-height: 261px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;">Each model.subSystems{x} is a character array, and this format is retained.</div></div></div></div><div class="inlineWrapper"><div  class = 'S8'><span style="white-space: pre"><span >biomass = universal.rxns{universal.c ~= 0};</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'>&nbsp;</div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >SALTS  = {</span><span style="color: #a709f5;">'EX_pi(e)'</span><span >, </span><span style="color: #a709f5;">'EX_h2o(e)'</span><span >, </span><span style="color: #a709f5;">'EX_h(e)'</span><span >, </span><span style="color: #a709f5;">'EX_nh4(e)'</span><span >, </span><span style="color: #a709f5;">'EX_o2(e)'</span><span >, </span><span style="color: #a709f5;">'EX_co2(e)'</span><span >};</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >CARBON = {</span><span style="color: #a709f5;">'EX_glc(e)'</span><span >, </span><span style="color: #a709f5;">'EX_ac(e)'</span><span >, </span><span style="color: #a709f5;">'EX_succ(e)'</span><span >};</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'>&nbsp;</div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >media = struct(</span><span style="color: #a709f5;">'label'</span><span >, {}, </span><span style="color: #a709f5;">'rxns'</span><span >, {}, </span><span style="color: #a709f5;">'lb'</span><span >, {});</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span style="color: #0e00ff;">for </span><span >i = 1:numel(CARBON)</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >    media(i).label = CARBON{i};</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >    media(i).rxns  = [SALTS, CARBON(i)];</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >    media(i).lb    = [-1000 * ones(1, numel(SALTS)), -10];</span></span></div></div><div class="inlineWrapper"><div  class = 'S5'><span style="white-space: pre"><span style="color: #0e00ff;">end</span></span></div></div></div><h2  class = 'S2'><span>Creating a gapped draft and repairing it</span></h2><div  class = 'S1'><span>Delete four reactions spanning glycolysis, the TCA cycle, and ammonium transport so the draft cannot grow on any of the three carbon sources, then run gapfillForGrowth:</span></div><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S3'><span style="white-space: pre"><span >knock = {</span><span style="color: #a709f5;">'ENO'</span><span >, </span><span style="color: #a709f5;">'ACONTb'</span><span >, </span><span style="color: #a709f5;">'SUCDi'</span><span >, </span><span style="color: #a709f5;">'NH4t'</span><span >};</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >draft = removeRxns(universal, knock, </span><span style="color: #a709f5;">'metFlag'</span><span >, false);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >fprintf(</span><span style="color: #a709f5;">'Draft: %d reactions | Universal: %d reactions\n'</span><span >, </span><span style="color: #0e00ff;">...</span></span></div></div><div class="inlineWrapper outputs"><div  class = 'S9'><span style="white-space: pre"><span >    numel(draft.rxns), numel(universal.rxns));</span></span></div><div  class = 'S7'><div class="inlineElement eoOutputWrapper disableDefaultGestureHandling embeddedOutputsTextElement" uid="39E02875" prevent-scroll="true" data-testid="output_1" tabindex="-1" style="width: 1145px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;"><div class="textElement eoOutputContent" tabindex="-1" data-previous-available-width="1108" data-previous-scroll-height="17" data-hashorizontaloverflow="false" style="max-height: 261px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;">Draft: 91 reactions | Universal: 95 reactions</div></div></div></div><div class="inlineWrapper"><div  class = 'S8'>&nbsp;</div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >result = gapfillForGrowth(draft, universal, media, 0.1, biomass, 1e-4, </span><span style="color: #a709f5;">'minNetMILP'</span><span >, {}, 300, 0);</span></span></div></div><div class="inlineWrapper outputs"><div  class = 'S9'><span style="white-space: pre"><span >disp(result.summary);</span></span></div><div  class = 'S7'><div class="inlineElement eoOutputWrapper disableDefaultGestureHandling embeddedOutputsTextElement" uid="CD0ABA2C" prevent-scroll="true" data-testid="output_2" tabindex="-1" style="width: 1145px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;"><div class="textElement eoOutputContent" tabindex="-1" data-previous-available-width="1108" data-previous-scroll-height="32" data-hashorizontaloverflow="false" style="max-height: 261px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;">4 reactions added to a 91-reaction draft
+  grows in 3 of 3 media</div></div></div></div><div class="inlineWrapper outputs"><div  class = 'S10'><span style="white-space: pre"><span >fprintf(</span><span style="color: #a709f5;">'Added reactions: %s\n'</span><span >, strjoin(result.added', </span><span style="color: #a709f5;">', '</span><span >));</span></span></div><div  class = 'S7'><div class="inlineElement eoOutputWrapper disableDefaultGestureHandling embeddedOutputsTextElement" uid="A5DF2F14" prevent-scroll="true" data-testid="output_3" tabindex="-1" style="width: 1145px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;"><div class="textElement eoOutputContent" tabindex="-1" data-previous-available-width="1108" data-previous-scroll-height="17" data-hashorizontaloverflow="false" style="max-height: 261px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;">Added reactions: ACONTb, ENO, NH4t, SUCDi</div></div></div></div></div><div  class = 'S11'><span>gapfillForGrowth processes media sequentially, assigning zero cost to reactions already in draft as well as reactions added for earlier media so additions are shared across the panel.</span></div><h2  class = 'S2'><span>Why growth is imposed as a bound (minGrowth), not tol</span></h2><div  class = 'S1'><span>minGrowth sets a lower bound directly on objectiveRxn, while tol remains at a standard extraction threshold (1e-4). Because the growth rate is enforced by a bound rather than by raising tol, the gap-fill result is insensitive to tol:</span></div><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S3'><span style="white-space: pre"><span style="color: #0e00ff;">for </span><span >tol = [1e-3 1e-4 1e-5]</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >    r = gapfillForGrowth(draft, universal, media, 0.1, biomass, tol, </span><span style="color: #a709f5;">'minNetMILP'</span><span >, {}, 300, 0);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >    fprintf(</span><span style="color: #a709f5;">'tol = %.0e -&gt; %d reactions added (%s)\n'</span><span >, </span><span style="color: #0e00ff;">...</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >        tol, numel(r.added), strjoin(r.added', </span><span style="color: #a709f5;">', '</span><span >));</span></span></div></div><div class="inlineWrapper outputs"><div  class = 'S9'><span style="white-space: pre"><span style="color: #0e00ff;">end</span></span></div><div  class = 'S7'><div class="inlineElement eoOutputWrapper disableDefaultGestureHandling embeddedOutputsTextElement" uid="DE6550E6" prevent-scroll="true" data-testid="output_4" tabindex="-1" style="width: 1145px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;"><div class="textElement eoOutputContent" tabindex="-1" data-previous-available-width="1108" data-previous-scroll-height="46" data-hashorizontaloverflow="false" style="max-height: 261px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;">tol = 1e-03 -&gt; 4 reactions added (ACONTb, ENO, NH4t, SUCDi)
+tol = 1e-04 -&gt; 4 reactions added (ACONTb, ENO, NH4t, SUCDi)
+tol = 1e-05 -&gt; 4 reactions added (ACONTb, ENO, NH4t, SUCDi)</div></div></div></div></div><h2  class = 'S2'><span>Supplying known essential reactions (freeRxns) and sequence weights</span></h2><div  class = 'S1'><span>Reactions known to be essential in at least one medium (or supported by high-confidence genome annotations) can be made cost-free via freeRxns or weighted via weights (struct('rxn', ..., 'weight', ...)), steering tie-breaking among alternative gap-fill routes without forcing condition-specific reactions to carry flux in every medium:</span></div><div class="CodeBlock"><div class="inlineWrapper outputs"><div  class = 'S6'><span style="white-space: pre"><span >[~, grRateKO] = singleRxnDeletion(universal, </span><span style="color: #a709f5;">'FBA'</span><span >);</span></span></div><div  class = 'S7'><div class="inlineElement eoOutputWrapper disableDefaultGestureHandling embeddedOutputsTextElement" uid="F722FAC0" prevent-scroll="true" data-testid="output_5" tabindex="-1" style="width: 1145px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;"><div class="textElement eoOutputContent" tabindex="-1" data-previous-available-width="1108" data-previous-scroll-height="32" data-hashorizontaloverflow="false" style="max-height: 261px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;">Single reaction deletion analysis in progress ...
+100%    [........................................]</div></div></div></div><div class="inlineWrapper"><div  class = 'S8'><span style="white-space: pre"><span >essentialInDefault = universal.rxns(isnan(grRateKO) | grRateKO &lt; 0.01);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'>&nbsp;</div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >resFree = gapfillForGrowth(draft, universal, media, 0.1, biomass, </span><span style="color: #0e00ff;">...</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >    1e-4, </span><span style="color: #a709f5;">'minNetMILP'</span><span >, essentialInDefault, 300, 0);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >fprintf(</span><span style="color: #a709f5;">'With freeRxns (%d reactions): added %s\n'</span><span >, </span><span style="color: #0e00ff;">...</span></span></div></div><div class="inlineWrapper outputs"><div  class = 'S9'><span style="white-space: pre"><span >    numel(essentialInDefault), strjoin(resFree.added', </span><span style="color: #a709f5;">', '</span><span >));</span></span></div><div  class = 'S7'><div class="inlineElement eoOutputWrapper disableDefaultGestureHandling embeddedOutputsTextElement" uid="90EEE8B4" prevent-scroll="true" data-testid="output_6" tabindex="-1" style="width: 1145px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;"><div class="textElement eoOutputContent" tabindex="-1" data-previous-available-width="1108" data-previous-scroll-height="17" data-hashorizontaloverflow="false" style="max-height: 261px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;">With freeRxns (18 reactions): added ACONTb, ENO, NH4t, SUCDi</div></div></div></div></div><h2  class = 'S2'><span>Supported formulations</span></h2><div  class = 'S1'><span>gapfillForGrowth supports 'minNetMILP' (default, exact minimal additions) and 'minNetLP' (fast LP relaxation). 'tradeOff' is rejected because 'tradeOff' requires every selected reaction to carry at least tol of flux, whereas biomass synthesis typically requires trace cofactor fluxes below tol:</span></div><div class="CodeBlock"><div class="inlineWrapper"><div  class = 'S3'><span style="white-space: pre"><span style="color: #0e00ff;">try</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >    gapfillForGrowth(draft, universal, media, 0.1, biomass, 1e-4, </span><span style="color: #a709f5;">'tradeOff'</span><span >);</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span style="color: #0e00ff;">catch </span><span >err</span></span></div></div><div class="inlineWrapper"><div  class = 'S4'><span style="white-space: pre"><span >    fprintf(</span><span style="color: #a709f5;">'Expected error for tradeOff: %s\n'</span><span >, err.identifier);</span></span></div></div><div class="inlineWrapper outputs"><div  class = 'S9'><span style="white-space: pre"><span style="color: #0e00ff;">end</span></span></div><div  class = 'S7'><div class="inlineElement eoOutputWrapper disableDefaultGestureHandling embeddedOutputsTextElement" uid="1FCB6769" prevent-scroll="true" data-testid="output_7" tabindex="-1" style="width: 1145px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;"><div class="textElement eoOutputContent" tabindex="-1" data-previous-available-width="1108" data-previous-scroll-height="17" data-hashorizontaloverflow="false" style="max-height: 261px; white-space: pre; font-style: normal; color: rgb(33, 33, 33); font-size: 12px;">Expected error for tradeOff: gapfillForGrowth:badProbType</div></div></div></div></div><div  class = 'S11'><span>Growth-based gap-filling performs a minimal repair for growth in the specified media rather than recovering every reaction absent from a reconstruction; to enforce specific biosynthetic or catabolic pathways directly, use metabolic tasks (gapfillForTasks).</span></div><h2  class = 'S2'><span>See also</span></h2><div  class = 'S1'><span>Tutorial_gapfillForTasks: gap-filling a draft model towards metabolic tasks.</span></div><div  class = 'S1'><span>Tutorial_gapfillCommunity: joint gap-filling across members of a microbial community.</span></div>
 <br>
 <!-- 
 ##### SOURCE BEGIN #####
 %% Gap-filling towards growth in a medium
-% A draft reconstruction usually cannot do everything the organism can. This 
-% tutorial closes the difference against a growth requirement: the model must 
-% grow in each of a panel of media.
-% 
-% That is the setting of a Biolog-style phenotyping experiment. You know which 
-% carbon sources the organism grows on, your draft fails on some of them, and 
-% you want the smallest set of additions that fixes every one.
-%% The shape of the problem
-% For each medium: close every exchange, open the ones the medium names, and 
-% demand growth. Then ask the extraction for the cheapest set of reactions that 
-% makes it feasible, charging nothing for what the draft already has.
-% 
-% The core set is just the biomass reaction. Everything else follows from the 
-% bound placed on it, which is the part most worth understanding — see "Growth 
-% is a bound, not a tolerance" below.
-%% Setting up
+% Draft metabolic reconstructions often fail to grow in media where the organism 
+% is experimentally known to grow (for example, across a Biolog carbon-source 
+% panel). gapfillForGrowth repairs a draft model by adding the lowest-cost set 
+% of reactions from a universal reference model so that the repaired model achieves 
+% a target growth rate (minGrowth) in every medium of a panel.
+%% Setup
 
-initCobraToolbox(false)
-changeCobraSolver('gurobi','all',0);
-% Assumes this live script is run from docs/Tutorials; edit if not.
+global CBTDIR
+if isempty(CBTDIR)
+    initCobraToolbox(false);
+end
+changeCobraSolver('gurobi', 'all', 0);
 spectraRoot = fileparts(fileparts(pwd));
-addpath(genpath(fullfile(spectraRoot,'src')));
-%% A worked example
-% The textbook E. coli core model, across three carbon sources.
+if exist(fullfile(spectraRoot, 'src'), 'dir')
+    addpath(genpath(fullfile(spectraRoot, 'src')));
+end
+%% Defining a panel of growth media
+% Each entry of media specifies the exchange reactions to open (rxns), their 
+% uptake lower bounds (lb), and an optional label. Every exchange reaction not 
+% listed in a medium has its lower bound closed to 0, ensuring the model consumes 
+% only nutrients explicitly supplied by that medium:
 
-model = readCbModel('ecoli_core_model.mat');
-universal = model;
+universal = readCbModel('ecoli_core_model.mat');
 biomass = universal.rxns{universal.c ~= 0};
 
-SALTS  = {'EX_pi(e)','EX_h2o(e)','EX_h(e)','EX_nh4(e)','EX_o2(e)','EX_co2(e)'};
-CARBON = {'EX_glc(e)','EX_ac(e)','EX_succ(e)'};
-%% 
-% A medium is a set of exchange reactions to open and the lower bound to open 
-% each to. Everything not named is closed, and that matters: a medium is defined 
-% as much by what it withholds as by what it supplies, and a model's default bounds 
-% usually leave far more open than you intend.
+SALTS  = {'EX_pi(e)', 'EX_h2o(e)', 'EX_h(e)', 'EX_nh4(e)', 'EX_o2(e)', 'EX_co2(e)'};
+CARBON = {'EX_glc(e)', 'EX_ac(e)', 'EX_succ(e)'};
 
-media = struct('label',{},'rxns',{},'lb',{});
+media = struct('label', {}, 'rxns', {}, 'lb', {});
 for i = 1:numel(CARBON)
     media(i).label = CARBON{i};
     media(i).rxns  = [SALTS, CARBON(i)];
-    media(i).lb    = [-1000*ones(1,numel(SALTS)), -10];
+    media(i).lb    = [-1000 * ones(1, numel(SALTS)), -10];
 end
-%% A draft with gaps
-% Knock four reactions out, and it grows nowhere.
+%% Creating a gapped draft and repairing it
+% Delete four reactions spanning glycolysis, the TCA cycle, and ammonium transport 
+% so the draft cannot grow on any of the three carbon sources, then run gapfillForGrowth:
 
-knock = {'ENO','ACONTb','SUCDi','NH4t'};
+knock = {'ENO', 'ACONTb', 'SUCDi', 'NH4t'};
 draft = removeRxns(universal, knock, 'metFlag', false);
-fprintf('draft: %d reactions, universal: %d\n', ...
+fprintf('Draft: %d reactions | Universal: %d reactions\n', ...
     numel(draft.rxns), numel(universal.rxns));
-%% Gap-fill
-% One call. Media are worked through in order, and what one medium adds is free 
-% for the next, so the panel is filled jointly rather than independently.
 
-result = gapfillForGrowth(draft, universal, media, 0.1, biomass);
-
-disp(result.summary)
-fprintf('added: %s\n', strjoin(result.added', ', '));
+result = gapfillForGrowth(draft, universal, media, 0.1, biomass, 1e-4, 'minNetMILP', {}, 300, 0);
+disp(result.summary);
+fprintf('Added reactions: %s\n', strjoin(result.added', ', '));
 %% 
-% All four holes come back and the model grows in 3 of 3 media:
-
-% 4 reactions added to a 91-reaction draft
-%   grows in 3 of 3 media
-% added: ACONTb, ENO, NH4t, SUCDi
-%% 
-% On a draft this small the answer is exactly what was removed. At genome scale 
-% it will not be, which is the subject of a later section.
-%% Growth is a bound, not a tolerance
-% minGrowth puts a lower bound on the biomass reaction. tol stays at whatever 
-% any other extraction would use.
-% 
-% The alternative — making biomass the core reaction and raising tol to the 
-% growth rate — appears to work and does not. tol is the flux every core reaction 
-% must carry, so setting it to 0.1 to mean "grow at 0.1" also demands 0.1 through 
-% every other core reaction you name, which is rarely what you meant. Keeping 
-% the two apart also makes the answer stop moving with the tolerance:
+% gapfillForGrowth processes media sequentially, assigning zero cost to reactions 
+% already in draft as well as reactions added for earlier media so additions are 
+% shared across the panel.
+%% Why growth is imposed as a bound (minGrowth), not tol
+% minGrowth sets a lower bound directly on objectiveRxn, while tol remains at 
+% a standard extraction threshold (1e-4). Because the growth rate is enforced 
+% by a bound rather than by raising tol, the gap-fill result is insensitive to 
+% tol:
 
 for tol = [1e-3 1e-4 1e-5]
-    r = gapfillForGrowth(draft, universal, media, 0.1, biomass, tol);
-    fprintf('tol=%.0e -> %d reactions added\n', tol, numel(r.added));
+    r = gapfillForGrowth(draft, universal, media, 0.1, biomass, tol, 'minNetMILP', {}, 300, 0);
+    fprintf('tol = %.0e -> %d reactions added (%s)\n', ...
+        tol, numel(r.added), strjoin(r.added', ', '));
 end
-%% Why the essential reactions are free, not core
-% In the tasks tutorial the essential reactions become the core set. Here they 
-% do not, and the difference is what is being required.
-% 
-% There, the task is the requirement and cannot be written as a constraint, 
-% so it has to be converted into reactions that must be present. Here, growth 
-% is a constraint already — a bound on one reaction — so there is nothing to convert. 
-% Reactions known to be essential for growth are still worth naming, but as reactions 
-% that cost nothing to include rather than ones forced in. That is what freeRxns 
-% is for:
+%% Supplying known essential reactions (freeRxns) and sequence weights
+% Reactions known to be essential in at least one medium (or supported by high-confidence 
+% genome annotations) can be made cost-free via freeRxns or weighted via weights 
+% (struct('rxn', ..., 'weight', ...)), steering tie-breaking among alternative 
+% gap-fill routes without forcing condition-specific reactions to carry flux in 
+% every medium:
 
-% essential = ... % e.g. by single reaction deletion in each medium
-% result = gapfillForGrowth(draft, universal, media, 0.1, biomass, ...
-%                           1e-4, 'minNetMILP', essential);
-%% 
-% Forcing them in instead would over-constrain the problem, since a reaction 
-% essential in one medium need not be essential in another.
-%% At genome scale
-% The same workflow on iJO1366 across twelve M9 carbon sources — glucose, acetate, 
-% succinate, glycerol, galactose, malate, fumarate, pyruvate, ribose, xylose, 
-% fructose and lactate — with a draft made by deleting 150 random non-exchange 
-% reactions. Measured with Gurobi:
+[~, grRateKO] = singleRxnDeletion(universal, 'FBA');
+essentialInDefault = universal.rxns(isnan(grRateKO) | grRateKO < 0.01);
 
-%                                Reactions   Added   Media grown in
-%   universal                         2583       -          12 / 12
-%   draft                             2433       -           0 / 12
-%   gap-filled (minNetMILP)           2451      18          12 / 12
-%% 
-% About a second. Eighteen reactions, where 150 were removed: the draft is repaired, 
-% not restored. Every one of the 18 was among the 150, but the other 132 were 
-% never needed to grow in these media, so nothing asks for them back.
-% 
-% That is the central caveat of gap-filling towards growth. It gives you a model 
-% that grows, not the model you started from. If you want the rest back, growth 
-% is not the requirement to use — tasks are.
-%% Why not tradeOff
-% gapfillForGrowth refuses problemType 'tradeOff' rather than letting it fail 
-% at solve time. tradeOff requires every included reaction to carry at least tol, 
-% and a growth solution needs trace fluxes far below that, so it is infeasible 
-% at every tolerance, with or without the growth bound.
+resFree = gapfillForGrowth(draft, universal, media, 0.1, biomass, ...
+    1e-4, 'minNetMILP', essentialInDefault, 300, 0);
+fprintf('With freeRxns (%d reactions): added %s\n', ...
+    numel(essentialInDefault), strjoin(resFree.added', ', '));
+%% Supported formulations
+% gapfillForGrowth supports 'minNetMILP' (default, exact minimal additions) 
+% and 'minNetLP' (fast LP relaxation). 'tradeOff' is rejected because 'tradeOff' 
+% requires every selected reaction to carry at least tol of flux, whereas biomass 
+% synthesis typically requires trace cofactor fluxes below tol:
 
 try
     gapfillForGrowth(draft, universal, media, 0.1, biomass, 1e-4, 'tradeOff');
 catch err
-    fprintf('refused, as it should be: %s\n', err.identifier);
+    fprintf('Expected error for tradeOff: %s\n', err.identifier);
 end
+%% 
+% Growth-based gap-filling performs a minimal repair for growth in the specified 
+% media rather than recovering every reaction absent from a reconstruction; to 
+% enforce specific biosynthetic or catabolic pathways directly, use metabolic 
+% tasks (gapfillForTasks).
 %% See also
-% Tutorial_gapfillForTasks, for the same idea with tasks as the requirement. 
-% The functions used here are gapfillForGrowth, spectraME and checkExtraction.
+% Tutorial_gapfillForTasks: gap-filling a draft model towards metabolic tasks.
+% 
+% Tutorial_gapfillCommunity: joint gap-filling across members of a microbial 
+% community.
 ##### SOURCE END #####
 -->
 </div></body></html>

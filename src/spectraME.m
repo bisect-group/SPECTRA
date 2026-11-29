@@ -1,4 +1,6 @@
 function [Model, LPS, selection] = spectraME(model, coreRxns, tol, consType, weights, nSol, altSolMethod, probType, solveTime, remGene, prevSols, seed, indicatorGroups, inclusionCutoff, solverTol, useCoupling)
+% Extracts a context-specific metabolic model from a flux-consistent model.
+%
 % USAGE:
 %   [Model, LPS, selection] = spectraME(model, coreRxns, tol, consType, weights, nSol, altSolMethod, probType, solveTime, remGene, prevSols, seed, indicatorGroups, inclusionCutoff, solverTol, useCoupling)
 %
@@ -28,9 +30,10 @@ function [Model, LPS, selection] = spectraME(model, coreRxns, tol, consType, wei
 %   prevSols:        Previously excluded binary solution sets for MILP (Default: {}).
 %   seed:            Optional RNG seed for reproducibility (Default: []).
 %   indicatorGroups: Optional MILP binary indicator groups (Default: {}).
-%   inclusionCutoff: Minimum absolute flux to retain a non-core reaction (Default: derived).
-%   solverTol:       LP/MILP feasibility & optimality (and integrality) tolerance,
-%                    or 'default' (Default: 1e-9).
+%   inclusionCutoff: Explicit flux cutoff to retain non-core reactions (Default:
+%                    derived for LP; binary-indicator LP certification for MILP).
+%   solverTol:       Solver tolerance scalar or 'default' (Default: 1e-9 for LP;
+%                    feasTol = 1e-8, optTol = 1e-8, intTol = 1e-9 for MILP).
 %   useCoupling:     Honor coupling constraints model.C, d, dsense (Default: false).
 %
 % OUTPUTS:

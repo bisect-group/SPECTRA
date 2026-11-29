@@ -1,43 +1,16 @@
 function units = communityDecompose(community)
-% Splits a community back into one model per unit
+% Splits a joined community structure back into standalone untagged single-unit models.
 %
 % USAGE:
-%
-%    units = communityDecompose(community)
+%   units = communityDecompose(community)
 %
 % INPUTS:
-%    community: Structure returned by buildCommunityModel, or by
-%               gapfillCommunity after it has been gap-filled.
+%   community: Community structure returned by buildCommunityModel or gapfillCommunity.
 %
 % OUTPUTS:
-%    units:     Struct array with one entry per unit, holding:
-%
-%                 * name - the unit's name
-%                 * model - its own network, with the tags stripped and an
-%                   exchange reaction wherever the unit met a pool
-%                 * anchor - its anchor reaction, untagged
-%
-% NOTE:
-%    What was a transport into the pool becomes an exchange. Dropping the
-%    pool side of ``x[e] -> x[u]`` leaves ``x[e] ->``, which is an exchange
-%    carrying the transport's own bounds, so the rates measured for the
-%    unit in the community survive the split. Where the units shared the
-%    external compartment there are no transports, and an exchange is added
-%    for every pool metabolite the unit touches instead.
-%
-%    This is how a community gap-fill is cashed out: the units are filled
-%    together, so that a gap in one can be closed by another's secretion
-%    rather than by a new reaction, and then taken apart again into models
-%    that stand on their own.
-%
-% EXAMPLE:
-%
-%    ::
-%
-%        filled = gapfillCommunity(community);
-%        units  = communityDecompose(filled.community);
-%        writeCbModel(units(1).model, 'format', 'mat', ...
-%            'fileName', [units(1).name '.mat']);
+%   units:     Struct array (one entry per unit) with fields name, model (the
+%              unit's untagged COBRA model with boundary exchanges replacing pool
+%              transports), and anchor (the unit's untagged anchor reaction ID).
 %
 % .. Author:
 %       - Pavan Kumar S, BioSystems Engineering and control (BiSECt) lab, IIT Madras
