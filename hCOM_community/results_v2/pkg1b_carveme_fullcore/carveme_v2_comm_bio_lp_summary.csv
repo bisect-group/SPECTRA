@@ -1,0 +1,2 @@
+Method,TotalAddedNonEX,MeanAddedNonEX,MedAddedNonEX,IQRAddedNonEX,SumWeightedAddedNonEX,TotalWeightedObj,MedPctDraftUnblocked,IQRPctDraftUnblocked,MeanPctDraftUnblocked,SimGrowSAAC01,MonoGrowSAAC01,CrossFedRescued01,TotalLPs,WallTimeSec
+SPECTRA_Comm_BioOnly_LP,284,2.73076923076923,2,3,277.008198500846,312.008198500846,85.3808228782079,3.84135963865687,85.4985627286232,104,8,96,13,2954.294082

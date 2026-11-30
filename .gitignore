@@ -69,3 +69,9 @@ Verify_new_reactions_AGORA_using_DL/results/
 .DS_Store
 __pycache__/
 *.pyc
+
+# Multi-GB archives and per-model intermediate outputs (archived on Zenodo: https://doi.org/10.5281/zenodo.24671647)
+*.zip
+gapFilledAGORA_DB/Gapfilled_*
+RandomReactionRemovalAGORA/Gapfilled_*
+hCOM_community/results_v2/**/*.mat

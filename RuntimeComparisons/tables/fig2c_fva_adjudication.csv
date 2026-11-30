@@ -1,0 +1,6 @@
+Algorithm,overclaim_1e6,underclaim_1e6,overclaim_1e9,underclaim_1e9
+FASTERCC,0,2,0,2
+FastCC,0,0,0,0
+SPECTRA_CC,5,0,5,0
+SPECTRA_CC_1e9,0,0,0,0
+SwiftCC,5,0,5,0

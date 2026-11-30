@@ -1,0 +1,70 @@
+context,pathway,k_fsr,K_model,fea_p,fea_fdr,in_prev_64,in_curated_98,evidence_tier
+Brain,Keratan sulfate degradation,73,76,4.147920178409694e-81,1.5762096677956836e-79,False,False,NEEDS_CURATION
+Brain,Fatty acid oxidation,167,822,2.679232717926905e-39,5.090542164061119e-38,False,True,Pathway-level
+Brain,Chondroitin sulfate degradation,33,44,3.787110620046646e-29,4.797006785392419e-28,False,False,NEEDS_CURATION
+Brain,Eicosanoid metabolism,29,75,9.889682970674998e-15,9.395198822141248e-14,True,True,Pathway-level
+Brain,Fatty acid synthesis,50,244,8.682691900479896e-12,6.59884584436472e-11,False,False,NEEDS_CURATION
+Brain,Histidine metabolism,7,10,1.0153279855577755e-06,5.511780493027924e-06,False,False,NEEDS_CURATION
+Brain,Hyaluronan metabolism,5,5,1.985252768594963e-06,9.429950650826075e-06,False,False,NEEDS_CURATION
+Brain,Tryptophan metabolism,11,34,1.6433265635906548e-05,6.938489935160542e-05,False,False,NEEDS_CURATION
+Kidney,Tryptophan metabolism,13,34,1.539152688648158e-13,4.633346713038993e-12,False,False,NEEDS_CURATION
+Kidney,Heme synthesis,9,12,2.5740815072438853e-13,4.633346713038993e-12,False,False,NEEDS_CURATION
+Kidney,Nucleotide interconversion,8,95,0.001317840919626901,0.011860568276642109,False,False,NEEDS_CURATION
+Kidney,N-glycan degradation,3,12,0.0021480808702165027,0.01546618226555882,True,True,Pathway-level
+Kidney,Hyaluronan metabolism,2,5,0.0048576074462607826,0.029145644677564697,True,True,Pathway-level
+Liver,Fatty acid oxidation,204,673,1.2914867782547128e-85,6.06998785779715e-84,False,True,Pathway-level
+Liver,Aminoacyl-tRNA biosynthesis,13,20,5.662960592710612e-11,1.3307957392869937e-09,False,False,NEEDS_CURATION
+Liver,Purine synthesis,9,10,4.4552863562530716e-10,6.203944879587897e-09,False,False,NEEDS_CURATION
+Liver,Protein degradation,4,5,0.0001241277897518294,0.0009723343530559968,False,False,NEEDS_CURATION
+Liver,Protein assembly,3,5,0.0033021516146400495,0.02217158941258319,False,False,NEEDS_CURATION
+Liver,Hyaluronan metabolism,2,2,0.005150376477289847,0.030171525944751674,False,False,NEEDS_CURATION
+Liver,Citric acid cycle,4,11,0.005777526244739682,0.030171525944751674,False,False,NEEDS_CURATION
+Lung,Keratan sulfate degradation,71,75,5.252580381568149e-63,2.731341798415438e-61,False,False,NEEDS_CURATION
+Lung,Fatty acid oxidation,227,773,2.5777136494560497e-49,6.70205548858573e-48,True,True,Pathway-level
+Lung,Chondroitin sulfate degradation,33,44,1.0442271671649704e-22,1.809993756419282e-21,False,False,NEEDS_CURATION
+Lung,Fatty acid synthesis,63,213,2.421357522756496e-13,3.1477647795834448e-12,False,False,NEEDS_CURATION
+Lung,Eicosanoid metabolism,28,82,4.3583338907837805e-08,4.5326672464151317e-07,False,False,NEEDS_CURATION
+Lung,Hyaluronan metabolism,3,3,0.0015032691330184697,0.011167142130994347,False,False,NEEDS_CURATION
+Eye,Keratan sulfate degradation,31,35,8.653654686837994e-33,3.807608062208717e-31,True,True,Component-level
+Eye,Fatty acid oxidation,114,840,2.8513091365231866e-14,6.27288010035101e-13,True,True,Pathway-level
+Eye,Chondroitin synthesis,21,43,4.5508777640483464e-14,6.674620720604242e-13,True,True,Component-level
+Eye,Blood group synthesis,18,37,3.361420696499373e-12,3.6975627661493105e-11,True,True,Uncertain
+Eye,Sphingolipid metabolism,28,93,5.9324250944777455e-12,5.2205340831404156e-11,True,True,Pathway-level
+Eye,Keratan sulfate synthesis,22,59,9.6402450186529e-12,7.069513013678793e-11,True,True,Component-level
+Eye,Lysine metabolism,8,21,3.795099905267421e-05,0.0002385491369025236,False,False,NEEDS_CURATION
+Eye,Fatty acid synthesis,27,215,0.0012267357450479787,0.006747046597763883,False,False,NEEDS_CURATION
+Eye,Histidine metabolism,4,10,0.003109303105782225,0.015201037406046431,False,False,NEEDS_CURATION
+Eye,Chondroitin sulfate degradation,5,21,0.011337996448794166,0.04988718437469433,True,True,Component-level
+Pancreas,Fatty acid oxidation,47,878,2.302003485204493e-06,8.517412895256623e-05,True,True,Pathway-level
+Pancreas,N-glycan degradation,4,11,0.00014622319634176323,0.0027051291323226196,False,False,NEEDS_CURATION
+Pancreas,Eicosanoid metabolism,9,92,0.000794411656537313,0.009797743763960193,True,True,Pathway-level
+Pancreas,Glyoxylate and dicarboxylate metabolism,3,12,0.0035541766049752466,0.026300906876816826,False,False,NEEDS_CURATION
+Prostate,Keratan sulfate degradation,74,76,5.23075923624031e-97,2.7723023952073643e-95,False,False,NEEDS_CURATION
+Prostate,Chondroitin sulfate degradation,33,44,9.51364384697437e-35,2.5211156194482083e-33,False,False,NEEDS_CURATION
+Prostate,Purine synthesis,9,11,7.974605178442549e-11,1.4088469148581836e-09,False,False,NEEDS_CURATION
+Prostate,Histidine metabolism,8,10,1.3497682610716773e-09,1.7884429459199723e-08,False,False,NEEDS_CURATION
+Prostate,Glycerophospholipid metabolism,32,229,7.349074897515599e-08,7.790019391366535e-07,False,False,NEEDS_CURATION
+Prostate,Hyaluronan metabolism,5,5,2.849922070950012e-07,2.5174311626725103e-06,False,False,NEEDS_CURATION
+Prostate,Pyrimidine synthesis,6,19,0.00021729963034116819,0.0016452686297259878,False,False,NEEDS_CURATION
+Prostate,Glycosphingolipid metabolism,12,84,0.0007885881751564812,0.005224396660411688,True,True,Pathway-level
+Breast,Fatty acid oxidation,184,827,6.228336799872443e-73,2.7404681919438748e-71,True,True,Pathway-level
+Breast,Eicosanoid metabolism,26,89,8.115825165901709e-13,1.785481536498376e-11,True,True,Pathway-level
+Breast,O-glycan metabolism,5,14,0.0006752295799265885,0.00990336717225663,True,True,Pathway-level
+Ovary,Keratan sulfate degradation,75,75,4.936603955718444e-102,1.7771774240586397e-100,False,False,NEEDS_CURATION
+Ovary,Chondroitin sulfate degradation,44,44,2.59403544080634e-59,4.6692637934514126e-58,False,False,NEEDS_CURATION
+Ovary,Heparan sulfate degradation,27,27,2.0920839565662026e-36,2.510500747879443e-35,False,False,NEEDS_CURATION
+Ovary,Chondroitin synthesis,16,45,1.5658988101388208e-10,1.4093089291249388e-09,False,False,NEEDS_CURATION
+Ovary,Hyaluronan metabolism,5,5,2.8524143270652107e-07,2.0537383154869517e-06,False,False,NEEDS_CURATION
+Ovary,Sphingolipid metabolism,13,82,0.00016742199591131412,0.0008610274075439012,False,False,NEEDS_CURATION
+Ovary,Glyoxylate and dicarboxylate metabolism,3,10,0.01103428983479041,0.04965430425655684,False,False,NEEDS_CURATION
+Biliary Tract,Blood group synthesis,39,39,8.253400147425297e-44,4.374302078135407e-42,True,True,Component-level
+Biliary Tract,Chondroitin synthesis,40,45,5.2049652713801716e-39,1.3793157969157455e-37,True,True,Uncertain
+Biliary Tract,Heparan sulfate degradation,27,27,2.008738174162057e-30,3.5487707743529673e-29,True,True,Pathway-level
+Biliary Tract,Chondroitin sulfate degradation,17,25,1.361660416026932e-13,1.804200051235685e-12,True,True,Uncertain
+Biliary Tract,Sphingolipid metabolism,32,105,1.7620124775011747e-11,1.867733226151245e-10,True,True,Pathway-level
+Biliary Tract,Eicosanoid metabolism,28,87,7.933921773112178e-11,7.008297566249091e-10,False,False,NEEDS_CURATION
+Biliary Tract,Keratan sulfate synthesis,22,59,3.549398776757736e-10,2.6874019309737146e-09,True,True,Uncertain
+Biliary Tract,Histidine metabolism,9,10,1.3553691799131643e-09,8.979320816924714e-09,False,False,NEEDS_CURATION
+Biliary Tract,Hyaluronan metabolism,5,5,3.496005959875658e-06,1.8528831587340987e-05,False,False,NEEDS_CURATION
+Biliary Tract,O-glycan metabolism,7,12,1.2486226015756553e-05,6.016090716682702e-05,True,True,Component-level
+Biliary Tract,"Valine, leucine, and isoleucine metabolism",7,30,0.008835250707472741,0.0334477348211468,False,False,NEEDS_CURATION

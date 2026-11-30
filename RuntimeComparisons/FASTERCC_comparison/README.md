@@ -11,7 +11,7 @@ Models*, bioRxiv `2026.03.19.712885`.
 ## What was run
 
 | Experiment | Design | Arms | Status |
-|---|---|---|---|
+|:--|:--|:--|:--|
 | 1a paper sizes | the 10 input sizes plotted in the SPECTRA paper (20–10,580 rxns), 3 draws × 3 timings | spectracc, fastercc_r0, fastcc, swiftcc | complete |
 | 1b removal sweep | 0–10,000 removed in steps of 500, 3 × 3 | same four | complete |
 | 2 expanded Recon3D | k = 5, 10, 20 (47,820–183,420 rxns), 4 removal levels, 3 × 3 | spectracc, fastercc_r0 | k≤20 complete; k=30, 50 running |
@@ -36,7 +36,7 @@ why the paper pins MATLAB R2019b.
 
 That route was tried first and abandoned. The CPLEX 12.10 MEX
 (`cplexlink12100.mexa64`) **segfaults intermittently** under MATLAB R2023b, the
-oldest MATLAB available on fir — three crashes in about six runs, while a
+oldest MATLAB available on fir - three crashes in about six runs, while a
 75-solve stress test passed clean. Non-deterministic failure is worse across a
 long array run than an outright one.
 
@@ -44,22 +44,22 @@ So FASTERCC's LP layer is routed through `solveCobraLP` by
 `fastercc_lp_backend/`, and every arm runs on Gurobi.
 
 **Reporting consequence:** these are timings of *FASTERCC's algorithm on a common
-Gurobi backend*, not of *FASTERCC as published*. The change cuts both ways — it
+Gurobi backend*, not of *FASTERCC as published*. The change cuts both ways - it
 also removes the per-LP COBRA wrapper overhead that SPECTRA_CC paid and FASTERCC
-did not — but it is a different claim and must be described as one.
+did not - but it is a different claim and must be described as one.
 
 ## Arms
 
 | Arm | What it is |
-|---|---|
+|:--|:--|
 | `spectracc` | stock `spectraCC` on the instance as generated |
-| `spectracc_relaxed` | stock `spectraCC` on the same instance with bounds relaxed so the zero flux vector is feasible (`lb>0→0`, `ub<0→0`) — exactly what `fasterCC` does to its own input at `fasterCC.m:40-46` |
+| `spectracc_relaxed` | stock `spectraCC` on the same instance with bounds relaxed so the zero flux vector is feasible (`lb>0→0`, `ub<0→0`) - exactly what `fasterCC` does to its own input at `fasterCC.m:40-46` |
 | `fastercc_r0` | `fasterCC(..., revopt=0)` |
 | `fastercc_r1` | `fasterCC(..., revopt=1)` |
 
 `revopt` is FASTERCC's own documented 4th argument, not a variant of ours. The
 paper never says which it timed. `revopt=1` runs only *after* the consistent set
-`A` is final (`fasterCC.m:322` vs `:330`), so it cannot change `A` — it only
+`A` is final (`fasterCC.m:322` vs `:330`), so it cannot change `A` - it only
 tightens bounds via a one-reaction-at-a-time LP loop. So `revopt=0` is the
 like-for-like arm for a consistency check, and `revopt=1` is reported separately.
 
@@ -67,10 +67,10 @@ like-for-like arm for a consistency check, and `revopt=1` is reported separately
 that arm, any measured gap conflates algorithm with problem difficulty.
 
 No independent third method runs in experiments 2 and 3, so arm disagreements
-there cannot be adjudicated from the benchmark alone — they are stored for a
+there cannot be adjudicated from the benchmark alone - they are stored for a
 separate FVA pass rather than resolved by picking a winner.
 
-`fastcc` and `swiftcc` are arms of experiment 1 only — it is the one regime
+`fastcc` and `swiftcc` are arms of experiment 1 only - it is the one regime
 small enough (≤10,600 reactions) for them to finish. `swiftcc` takes `(S, rev)`
 rather than a model, with `rev = model.lb < 0` to match
 `ForSPECTRA_CCResults.m:5`, and is credited 1 LP as that script records it; its
@@ -78,7 +78,7 @@ reversible part is settled by a QR factorisation rather than by LPs, so its LP
 count is not comparable with the others.
 
 `spectracc_relaxed` is implemented in `harvey_fixpoint.m`, not in
-`bench_variants.m` — it is a no-op on every model in experiments 1–3, all of
+`bench_variants.m` - it is a no-op on every model in experiments 1–3, all of
 which already admit the zero flux vector. Harvey does not: 167 of its 81,094
 reactions carry bounds excluding zero.
 
@@ -110,8 +110,8 @@ do **not** scale with `k`. So size is affine:
 n(k) = k·(nBase − |exRxns|) + 2·|exmets|
 ```
 
-Since `|exRxns| ≈ |exmets|`, `k=2` collapses to exactly `2·10600 = 21,200` — the
-paper's stated minimum — and `k=19` gives ≈183.9k, its maximum. And
+Since `|exRxns| ≈ |exmets|`, `k=2` collapses to exactly `2·10600 = 21,200` - the
+paper's stated minimum - and `k=19` gives ≈183.9k, its maximum. And
 **19 × 6 × 10 = 1140**, exactly its stated total. The "1–10 clusters" is a typo
 for 1–19.
 
@@ -130,7 +130,7 @@ was never sized.
 
 ## Reproducing it
 
-The scheduler scripts used on our cluster are **not** part of this repository —
+The scheduler scripts used on our cluster are **not** part of this repository -
 they encode one site's module names, partitions and absolute paths, which would
 not transfer. Everything below is the portable form: each call is one MATLAB
 invocation that can be run directly or wrapped in whatever scheduler you use.
@@ -144,7 +144,7 @@ cd $FASTERCC_SRC && patch -p0 < <harness>/fastercc_lpcount.patch
 # plus AGORA2_DIR for experiment 3. bench_addpaths asserts each one resolves
 # and fails loudly if a name is shadowed.
 
-# 1. smoke test first — it checks the environment too
+# 1. smoke test first - it checks the environment too
 matlab -batch "cfg=bench_config('smoke'); bench_addpaths(cfg); bench_smoke"
 
 # 2. experiment 1: Recon3D
@@ -154,7 +154,7 @@ matlab -batch "cfg=bench_config('smoke'); bench_addpaths(cfg); \
 matlab -batch "cfg=bench_config('smoke'); bench_addpaths(cfg); \
    bench_variants(cfg,'recon','spectra_first',struct('fva',false))"
 
-# 3. experiment 2: expanded Recon3D — cache the expanded model per k first
+# 3. experiment 2: expanded Recon3D - cache the expanded model per k first
 matlab -batch "cfg=bench_config('smoke'); cfg.clusterCounts=[5 10 20]; \
    bench_addpaths(cfg); bench_generate_models(cfg)"
 matlab -batch "cfg=bench_config('smoke'); bench_addpaths(cfg); \
@@ -173,7 +173,7 @@ matlab -batch "cfg=bench_config('smoke'); bench_addpaths(cfg); \
 
 `opts` fields that matter when splitting work across jobs: `ks`, `levels`,
 `repOnly` (pin one draw), `reps` (timings per process), `arms`, `epsilon`,
-`feasTol`, and `tagSuffix` — which must differ between concurrent runs, since
+`feasTol`, and `tagSuffix` - which must differ between concurrent runs, since
 two runs sharing a tag share a results directory and resume from each other's
 checkpoint.
 
@@ -198,16 +198,16 @@ twice.
 
 - `spectraCC` returns its LP count as its 2nd output (stock behaviour).
 - `fasterCC` returns it as a 3rd output, `nLP`, added by
-  `fastercc_lpcount.patch` — 12 added lines, all counter increments, plus the
+  `fastercc_lpcount.patch` - 12 added lines, all counter increments, plus the
   signature. `fasterCC.m.orig` is kept beside it so the diff is auditable.
   `bench_check_env` verifies the patch is applied via `nargout('fasterCC')`.
 
 ## Files
 
 | File | Role |
-|---|---|
+|:--|:--|
 | `bench_config.m` | all settings; stage selects the test set |
-| `bench_check_env.m` | MATLAB/CPLEX/COBRA/patch verification — run first |
+| `bench_check_env.m` | MATLAB/CPLEX/COBRA/patch verification - run first |
 | `bench_prepare_base.m` | Recon3D → flux-consistent core (~10,600 rxns) |
 | `bench_generate_models.m` | expands per `k`, fits the size law, writes manifest |
 | `bench_make_instance.m` | rebuilds one instance deterministically from its seed |
@@ -279,7 +279,7 @@ Only at the very end of the removal sweep. Measured collapse of the
 consistent set on Recon3D:
 
 | removed | 0 | 4000 | 7000 | 9000 | 9500 | 10000 |
-|---|---|---|---|---|---|---|
+|:--|:--|:--|:--|:--|:--|:--|
 | surviving rxns | 10600 | 6600 | 3600 | 1600 | 1100 | 600 |
 | \|cons\| | 10600 | 2953 | 502 | 139 | 80 | **0** |
 

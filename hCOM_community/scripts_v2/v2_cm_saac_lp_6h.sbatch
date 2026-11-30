@@ -1,0 +1,17 @@
+#!/bin/bash
+#SBATCH --account=def-mahadeva_cpu
+#SBATCH --job-name=v2_cm_slp6h
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=64G
+#SBATCH --time=06:00:00
+#SBATCH --output=/scratch/pavan/q_4_3/logs_v2/cm_slp6h_%j.out
+#SBATCH --error=/scratch/pavan/q_4_3/logs_v2/cm_slp6h_%j.err
+
+if [ -f /scratch/pavan/q_4_3/results_v2/pkg2_agora/consmodel_summary_COMM_SAAC_LP.csv ]; then
+    echo "COMM_SAAC_LP already completed; skipping."
+    exit 0
+fi
+module load StdEnv/2023 matlab/2023b.2 gurobi/11.0.3
+export OMP_NUM_THREADS=8
+cd /scratch/pavan/q_4_3/scripts_v2
+matlab -batch "run_v2_consmodel('COMM_SAAC_LP')"

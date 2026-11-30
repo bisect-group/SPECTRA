@@ -1,0 +1,2 @@
+k,rep,Method,Permutations_P,TotalAddedNonEX,MedAddedNonEX,IQRAddedNonEX,WallTimeSec,NumLPs,NumMILPs,PeakRSS_MB,AllGrowSAAC01,SimGrowSAAC01,SimGrowSAAC1e3,MonoGrowSAAC01,CrossFedRescued01
+104,1,SPECTRA_Comm_minNetLP,0,284,2,3,2954.294082,13,0,5654.56640625,1,104,104,8,96
