@@ -46,11 +46,11 @@ To keep this Git repository fast to clone and free of multi-gigabyte binary arch
 
 ## Side-by-Side Clone & Path Configuration
 
-Clone the `SPECTRA` MATLAB source (`main`) alongside this `paper_codes` branch:
+Clone only the latest commit of the `SPECTRA` MATLAB source (`main`) alongside this `paper_codes` branch:
 
 ```bash
-git clone https://github.com/bisect-group/SPECTRA.git
-git clone -b paper_codes https://github.com/bisect-group/SPECTRA.git SPECTRA-paper
+git clone --depth 1 --single-branch --branch main https://github.com/bisect-group/SPECTRA.git
+git clone --depth 1 --single-branch --branch paper_codes https://github.com/bisect-group/SPECTRA.git SPECTRA-paper
 ```
 
 Add `SPECTRA/src` to your MATLAB path before running any benchmark or case-study script:
