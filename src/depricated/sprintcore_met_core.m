@@ -180,7 +180,7 @@ end
 flux = x(1:numel(model.rxns));
 ConsModel = removeRxns(model, setdiff(model.rxns,model.rxns(reacInd)));
 if remGene
-    ConsModel = removeUnusedGenes(ConsModel);
+    ConsModel = fastRemoveUnusedGenes(ConsModel);
 end
 
 if nSol>1
@@ -292,7 +292,7 @@ if nSol>1
             flux = x(1:numel(model.rxns));
             Mod = removeRxns(model, setdiff(model.rxns,model.rxns(reacInd)));
             if remGene
-                Mod = removeUnusedGenes(Mod);
+                Mod = fastRemoveUnusedGenes(Mod);
             end 
             ConsModel = [ConsModel;Mod];
             LPS = [LPS;LPS_];
@@ -309,7 +309,7 @@ if nSol>1
             end
             Mod = removeRxns(model, setdiff(model.rxns,model.rxns(reacInd)));
             if remGene
-                Mod = removeUnusedGenes(Mod);
+                Mod = fastRemoveUnusedGenes(Mod);
             end
             ConsModel = [ConsModel;Mod];
         end

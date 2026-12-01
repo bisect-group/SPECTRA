@@ -527,7 +527,7 @@ else
     subModel = removeRxns(origModel, origModel.rxns(~keep));
 end
 if remGene
-    subModel = removeUnusedGenes(subModel);
+    subModel = fastRemoveUnusedGenes(subModel);
 end
 end
 

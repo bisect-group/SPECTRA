@@ -186,7 +186,7 @@ end
 if any(coreMask) && ~any(direction ~= 0)
     Model = removeRxns(origModel, origModel.rxns);
     if remGene
-        Model = removeUnusedGenes(Model);
+        Model = fastRemoveUnusedGenes(Model);
     end
     if nSol > 1
         Model = repmat({Model}, nSol, 1);
@@ -887,7 +887,7 @@ else
     subModel = removeRxns(origModel, origModel.rxns(~keep));
 end
 if remGene
-    subModel = removeUnusedGenes(subModel);
+    subModel = fastRemoveUnusedGenes(subModel);
 end
 end
 

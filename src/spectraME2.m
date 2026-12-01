@@ -107,7 +107,7 @@ LPS = dirLPs + extLPs;
 
 Model = removeRxns(thermoOrigModel, thermoOrigModel.rxns(~reacInd));
 if remGene
-    Model = removeUnusedGenes(Model);
+    Model = fastRemoveUnusedGenes(Model);
 end
 
 if nSol > 1
@@ -124,7 +124,7 @@ if nSol > 1
         LPS  = LPS + dirLPsJ + extLPsJ;
         ModJ = removeRxns(thermoOrigModel, thermoOrigModel.rxns(~reacIndJ));
         if remGene
-            ModJ = removeUnusedGenes(ModJ);
+            ModJ = fastRemoveUnusedGenes(ModJ);
         end
         Model = [Model; {ModJ}]; %#ok<AGROW>
     end
