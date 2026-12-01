@@ -18,11 +18,12 @@ Requirements
 Setup
 -----
 
-Clone the repository and add ``src`` to your MATLAB path:
+Clone only the latest commit of the ``main`` branch and add ``src`` to your
+MATLAB path:
 
 .. code-block:: bash
 
-   git clone https://github.com/bisect-group/SPECTRA.git
+   git clone --depth 1 --single-branch --branch main https://github.com/bisect-group/SPECTRA.git
 
 .. code-block:: matlab
 

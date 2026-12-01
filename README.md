@@ -29,8 +29,10 @@ By default, SPECTRA passes tight tolerances per solve (`feasTol = 1e-9, optTol =
 
 ## Installation
 
+Clone only the latest commit of the `main` branch:
+
 ```bash
-git clone https://github.com/bisect-group/SPECTRA.git
+git clone --depth 1 --single-branch --branch main https://github.com/bisect-group/SPECTRA.git
 cd SPECTRA
 ```
 
@@ -47,7 +49,7 @@ changeCobraSolver('gurobi', 'all', 0);
 This branch holds the SPECTRA toolbox source code, documentation, tutorials, and unit tests. All manuscript case-study scripts, datasets, and figures live on the [`paper_codes`](https://github.com/bisect-group/SPECTRA/tree/paper_codes) branch:
 
 ```bash
-git checkout paper_codes
+git clone --depth 1 --single-branch --branch paper_codes https://github.com/bisect-group/SPECTRA.git SPECTRA-paper
 ```
 
 # Quick Start
