@@ -1,30 +1,52 @@
 function run_timing_1479_array(taskId, nTasks)
 % run_timing_1479_array  Apples-to-apples extraction runtime benchmark across
-% all 1,479 CCLE CSMs on identical fir hardware & thread allocation (4 CPUs,
-% default multi-threaded MATLAB + Gurobi, zero disk I/O inside tic/toc):
-%   1. New SPECTRA_ME (commit 69d2281)
-%   2. fastCoreWeighted (LocalGini weights)
-%   3. Swiftcore (LocalGini weights + reduction)
+% all 1,479 CCLE CSMs on identical fir hardware & 4-CPU thread allocation
+% (maxNumCompThreads(4), zero disk I/O and zero unused-gene pruning inside
+% timing blocks; Methods 5.11):
+%   1. SPECTRA_ME (minNetLP, eps = 1e-4)
+%   2. fastCoreWeighted (LocalGini weights, eps = 1e-4)
+%   3. Swiftcore (LocalGini weights + network reduction, eps = 1e-10,
+%      removeUnusedGenes disabled via swiftcore_noremgene)
+
+maxNumCompThreads(4);
 
 gurobiHome = getenv('GUROBI_HOME');
+if isempty(gurobiHome)
+    gurobiHome = getenv('EBROOTGUROBI');
+end
 if ~isempty(gurobiHome) && exist(fullfile(gurobiHome, 'matlab'), 'dir')
     addpath(fullfile(gurobiHome, 'matlab'));
 end
 
-% Add fastCoreWeighted from spectra-src FIRST, then put spectra_69d2281 on VERY TOP
+cobraRoot = '/scratch/pavan/cobratoolbox';
 addpath(genpath('/scratch/pavan/spectra-src/src'));
 spNewPath = '/scratch/pavan/q_4_4/spectra_69d2281/src';
 addpath(spNewPath, '-begin');
-addpath(genpath('/scratch/pavan/cobratoolbox'));
-initCobraToolbox(false, 'agent');
-changeCobraSolver('gurobi', 'all');
+addpath(genpath(fullfile(cobraRoot, 'src')));
+addpath(genpath(fullfile(cobraRoot, 'external')));
+
+% Bootstrap swiftcore_noremgene wrapper (disabling removeUnusedGenes)
+wrapDir = '/scratch/pavan/q_4_4/rerun_69d2281/no_remgene_wrappers';
+if ~exist(wrapDir, 'dir'), mkdir(wrapDir); end
+swDst = fullfile(wrapDir, 'swiftcore_noremgene.m');
+if ~exist(swDst, 'file')
+    swSrc = fullfile(cobraRoot, 'src', 'dataIntegration', 'transcriptomics', 'SWIFTCORE', 'swiftcore.m');
+    swTxt = regexprep(fileread(swSrc), '=\s*swiftcore\(', '= swiftcore_noremgene(', 'once');
+    swTxt = strrep(swTxt, 'reconstruction = removeUnusedGenes(reconstruction);', ...
+        '% reconstruction = removeUnusedGenes(reconstruction); % disabled for like-for-like timing');
+    fid = fopen(swDst, 'w'); fprintf(fid, '%s', swTxt); fclose(fid);
+end
+addpath(wrapDir, '-begin');
+addpath(spNewPath, '-begin');
+
+changeCobraSolver('gurobi', 'LP', 0, -1);
 changeCobraSolverParams('LP', 'feasTol', 1e-8);
 changeCobraSolverParams('LP', 'optTol', 1e-8);
 
 assert(startsWith(which('spectraME'), spNewPath), 'Wrong spectraME on path!');
 assert(startsWith(which('minNet'), spNewPath), 'Wrong minNet on path!');
 assert(~isempty(which('fastCoreWeighted')), 'fastCoreWeighted missing!');
-assert(~isempty(which('swiftcore')), 'swiftcore missing!');
+assert(~isempty(which('swiftcore_noremgene')), 'swiftcore_noremgene missing!');
 
 outDir = '/scratch/pavan/q_4_4/rerun_69d2281/timing_chunks';
 if ~exist(outDir, 'dir'); mkdir(outDir); end
@@ -46,7 +68,7 @@ w1 = zeros(nRxns, 1); w1(c1 < 1) = 1 - c1(c1 < 1);
 core1 = find(c1 >= 1);
 rng(1, 'twister'); [~, ~] = spectraME(model, core1, 1e-4, [], w1);
 [~, ~] = evalc('fastCoreWeighted(core1, model, w1, 1e-4);');
-[~] = swiftcore(model, core1, w1, 1e-10, 1);
+[~] = swiftcore_noremgene(model, core1, w1, 1e-10, 1);
 
 chunkSize = ceil(nTotal / nTasks);
 idxStart  = (taskId - 1) * chunkSize + 1;
@@ -78,7 +100,7 @@ for k = 1:nSlice
     fcwTimeSlice(k) = toc(t0);
 
     t0 = tic;
-    [~] = swiftcore(model, core, weights, 1e-10, 1);
+    [~] = swiftcore_noremgene(model, core, weights, 1e-10, 1);
     swTimeSlice(k) = toc(t0);
 
     fprintf('[%d/%d] idx=%d: sp=%.2fs (%d LPs) | fcw=%.2fs | sw=%.2fs\n', ...

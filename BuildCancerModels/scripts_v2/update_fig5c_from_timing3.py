@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """update_fig5c_from_timing3.py
-Aggregates all 74 apples-to-apples timing chunks (4 CPUs, identical fir nodes,
-no disk I/O inside tic/toc) for New SPECTRA_ME (69d2281), fastCoreWeighted, and
-Swiftcore across all 1,479 CCLE CSMs, updates ccle_1479_new_spectra_metrics.csv
-and ccle_1479_new_stats.csv, and re-renders Fig. 5c (cancer_5c_new_spectra_bars).
+Aggregates all 74 apples-to-apples timing chunks (4 CPUs, maxNumCompThreads(4),
+identical fir nodes, zero disk I/O and zero unused-gene pruning inside tic/toc)
+for SPECTRA_ME, fastCoreWeighted, and Swiftcore (swiftcore_noremgene) across
+all 1,479 CCLE CSMs, updates ccle_1479_new_spectra_metrics.csv and
+ccle_1479_new_stats.csv, and re-renders Fig. 5c.
 """
 import glob
 import math

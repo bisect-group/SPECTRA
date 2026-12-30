@@ -75,3 +75,4 @@ __pycache__/
 gapFilledAGORA_DB/Gapfilled_*
 RandomReactionRemovalAGORA/Gapfilled_*
 hCOM_community/results_v2/**/*.mat
+**/no_remgene_wrappers/

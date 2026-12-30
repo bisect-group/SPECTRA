@@ -109,11 +109,13 @@ def process_fig2a():
     ms_arms = ["Fastcore", "Swiftcore-R", "Swiftcore-WR", "SPECTRA_ME", "SPECTRA_ME2"]
     sub = raw[raw["Algorithm"].isin(ms_arms)].copy()
 
-    # Check zero failures, 100% core retention, 0 blocked reactions
+    # Check zero failures and 100% core retention
     n_err = sub["error"].notna().sum() if "error" in sub else 0
+    blk_msg = ""
+    if "nBlockedBox" in sub.columns:
+        blk_msg = f" | max nBlockedBox (non-ME2): {sub[sub['Algorithm'] != 'SPECTRA_ME2']['nBlockedBox'].max()}"
     print(f"[Fig2a] Total rows (5 arms): {len(sub)} | errors: {n_err} | "
-          f"allCoreRetained min: {sub['allCoreRetained'].min()} | "
-          f"max nBlockedBox (non-ME2): {sub[sub['Algorithm'] != 'SPECTRA_ME2']['nBlockedBox'].max()}")
+          f"allCoreRetained min: {sub['allCoreRetained'].min()}{blk_msg}")
 
     agg = (
         sub.groupby(["n_rxns", "Algorithm"], as_index=False)
@@ -241,9 +243,9 @@ def process_fig2b():
     raw = pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
     raw.to_csv(os.path.join(TAB_DIR, "fig2b_ccme_all_runs.csv"), index=False)
 
+    blk_cc_msg = f" | max nBlockedInExtracted: {raw['nBlockedInExtracted'].max()}" if "nBlockedInExtracted" in raw.columns else ""
     print(f"\n[Fig2b] Total rows (4 pipelines): {len(raw)} | "
-          f"valid Runtime rows: {raw['Runtime'].notna().sum()}/{len(raw)} | "
-          f"max nBlockedInExtracted: {raw['nBlockedInExtracted'].max()} | "
+          f"valid Runtime rows: {raw['Runtime'].notna().sum()}/{len(raw)}{blk_cc_msg} | "
           f"FC empty-noncore bug count: {raw['fcEmptyNonCoreBug'].sum()}")
 
     agg = (
@@ -511,171 +513,107 @@ def plot_extracted_model_sizes(me_raw, ccme_raw):
     print("\n=== Extracted Model Size Summary - Inconsistent Recon3D (Mean across 360 instances) ===")
     print(ccme_u_stats.groupby("Algo")["mean"].mean().reindex(ccme_arms).round(1).to_string())
 
-    # --- Render publication-grade 2-row figure (Panel a full top row; Panel b & c bottom row) ---
-    fig = plt.figure(figsize=(18.5, 12.2), dpi=350)
-    gs = gridspec.GridSpec(2, 2, height_ratios=[1.05, 1.0], hspace=0.46, wspace=0.22)
-    ax_a = fig.add_subplot(gs[0, :])
-    ax_b = fig.add_subplot(gs[1, 0])
-    ax_c = fig.add_subplot(gs[1, 1])
+    # --- Render publication-grade 2-row difference-bar figure (matching SI Fig. S11) ---
+    piv_me = me_by_draw.pivot(index=["n_rxns", "draw"], columns="Algorithm", values="nExtracted").reset_index()
+    for alg in ["Fastcore", "Swiftcore-WR", "Swiftcore-R", "SPECTRA_ME2"]:
+        piv_me[f"diff_{alg}"] = piv_me[alg] - piv_me["SPECTRA_ME"]
 
-    # Harmonized manuscript color palette
-    col_a = {
-        "Fastcore": "#008080",
-        "Swiftcore-WR": "#004080",
-        "Swiftcore-R": "#3b7ea1",
-        "SPECTRA_ME": "#80c080",
-        "SPECTRA_ME2": "#2e7d32",
-    }
-    edge_a = {
-        "Fastcore": "#004d4d",
-        "Swiftcore-WR": "#002244",
-        "Swiftcore-R": "#1f4e68",
-        "SPECTRA_ME": "#3e703e",
-        "SPECTRA_ME2": "#1b4d1e",
+    piv_cc = ccme_raw.pivot_table(
+        index=["InconsModelSize", "Draw", "NoOfCoreRxns"], columns="Algo", values="nExtractedFixedFC", aggfunc="mean"
+    ).reset_index()
+    for alg in ["FC", "SW", "SPcc_SPc"]:
+        piv_cc[f"diff_{alg}"] = piv_cc[alg] - piv_cc["SP"]
+
+    PAL = {
+        "SPECTRA": "#0D7A78",
+        "SPECTRA_MILP": "#0B3C68",
+        "Swiftcore": "#4E79A7",
+        "Fastcore": "#D97736",
+        "Single": "#64748B",
+        "SPINE": "#1E293B",
+        "GRID": "#CBD5E1",
     }
 
-    col_bc = {
-        "FC": "#008080",
-        "SW": "#004080",
-        "SPcc_SPc": "#00a0a0",
-        "SP": "#80c080",
-    }
-    edge_bc = {
-        "FC": "#004d4d",
-        "SW": "#002244",
-        "SPcc_SPc": "#006060",
-        "SP": "#3e703e",
-    }
+    def style_sub(ax):
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        ax.spines["left"].set_color(PAL["SPINE"])
+        ax.spines["bottom"].set_color(PAL["SPINE"])
+        ax.spines["left"].set_linewidth(0.9)
+        ax.spines["bottom"].set_linewidth(0.9)
+        ax.grid(axis="y", linestyle="--", linewidth=0.55, color=PAL["GRID"], alpha=0.55, zorder=0)
+        ax.set_axisbelow(True)
 
-    # --- Panel (a) ---
-    sizes_a = sorted(me_stats["n_rxns"].unique())
-    x_a = np.arange(len(sizes_a))
-    w_a = 0.155
-    offsets_a = (np.arange(len(me_arms)) - (len(me_arms) - 1) / 2.0) * w_a
-    grand_me = me_stats.groupby("Algorithm")["mean"].mean()
+    fig_ex = plt.figure(figsize=(12.2, 7.4), dpi=300)
+    gs_ex = fig_ex.add_gridspec(2, 2, height_ratios=[1.05, 1.0], hspace=0.44, wspace=0.24)
+    ax_ea = fig_ex.add_subplot(gs_ex[0, :])
+    ax_eb = fig_ex.add_subplot(gs_ex[1, 0])
+    ax_ec = fig_ex.add_subplot(gs_ex[1, 1])
 
-    ax_a.yaxis.grid(True, linestyle="--", color="grey", alpha=0.30)
-    ax_a.set_axisbelow(True)
-    for k, arm in enumerate(me_arms):
-        sub = me_stats[me_stats["Algorithm"] == arm].set_index("n_rxns").reindex(sizes_a)
-        means = sub["mean"].to_numpy()
-        sds = sub["sd"].to_numpy()
-        lbl = f"{arm} (mean: {grand_me[arm]:,.0f})"
-        ax_a.bar(
-            x_a + offsets_a[k], means, width=w_a,
-            color=col_a[arm], edgecolor=edge_a[arm], linewidth=0.8,
-            label=lbl, zorder=3
-        )
-        ax_a.errorbar(
-            x_a + offsets_a[k], means, yerr=sds,
-            fmt="none", ecolor="#111827", elinewidth=1.3, capsize=2.8, capthick=1.1, zorder=5
-        )
+    sizes_ea = sorted(piv_me["n_rxns"].unique())
+    x_ea = np.arange(len(sizes_ea))
+    w_ea = 0.19
+    sp_me_mean = piv_me["SPECTRA_ME"].mean()
+    ax_ea.axhline(0.0, color=PAL["SPECTRA"], ls="--", lw=1.5, zorder=2,
+                  label=f"SPECTRA_ME baseline (0 excess; mean {sp_me_mean:,.1f} rxns)")
+    for idx, (alg, col_h, s_tag) in enumerate([
+        ("Fastcore",     PAL["Fastcore"],     "*"),
+        ("Swiftcore-WR", PAL["Swiftcore"],    "*"),
+        ("Swiftcore-R",  PAL["Single"],       "n.s."),
+        ("SPECTRA_ME2",  PAL["SPECTRA_MILP"], "*"),
+    ]):
+        m_v = [piv_me.loc[piv_me["n_rxns"] == s, f"diff_{alg}"].mean() for s in sizes_ea]
+        s_v = [piv_me.loc[piv_me["n_rxns"] == s, f"diff_{alg}"].std(ddof=1) for s in sizes_ea]
+        ov_m = piv_me[f"diff_{alg}"].mean()
+        ax_ea.bar(x_ea + (idx - 1.5) * w_ea, m_v, width=w_ea, yerr=s_v, capsize=2.2,
+                  color=col_h, edgecolor=PAL["SPINE"], lw=0.55, error_kw=dict(lw=0.8, ecolor="#334155"),
+                  label=f"{alg} (mean {ov_m:+.1f} rxns, {s_tag})", zorder=3)
+    style_sub(ax_ea)
+    ax_ea.set_xticks(x_ea)
+    ax_ea.set_xticklabels([f"{int(s):,}" for s in sizes_ea])
+    ax_ea.set_xlabel("Core reaction set size |C| (flux-consistent Recon3D, 10,600 reactions)", fontweight="bold")
+    ax_ea.set_ylabel("Excess reactions over SPECTRA_ME\n(Delta|N| = |N_method| - |N_SPECTRA_ME|)", fontweight="bold")
+    ax_ea.set_title("a   Consistent Recon3D extraction: extra non-core reactions retained relative to SPECTRA_ME",
+                    loc="left", fontweight="bold", pad=8)
+    ax_ea.legend(loc="upper right", ncol=2, frameon=True, facecolor="white", edgecolor="#CBD5E1", fontsize=8.2)
 
-    ax_a.set_xticks(x_a)
-    ax_a.set_xticklabels([f"{s:,}" for s in sizes_a], fontsize=13.5, fontweight="bold")
-    ax_a.set_ylim(0, 11400)
-    ax_a.set_yticks([0, 2000, 4000, 6000, 8000, 10000])
-    ax_a.set_yticklabels(["0", "2,000", "4,000", "6,000", "8,000", "10,000"], fontsize=13.5, fontweight="bold")
-    ax_a.set_xlabel("Number of core reactions (flux-consistent Recon3D, 10,600 reactions)", fontsize=15, fontweight="bold", labelpad=8)
-    ax_a.set_ylabel("Reactions in extracted model", fontsize=15, fontweight="bold", labelpad=8)
-    ax_a.set_title("a   Extracted model size on flux-consistent universal reconstruction (Recon3D)", loc="left", fontsize=16.5, fontweight="bold", pad=12)
-    ax_a.spines["top"].set_visible(False)
-    ax_a.spines["right"].set_visible(False)
-    ax_a.spines["left"].set_linewidth(1.5)
-    ax_a.spines["bottom"].set_linewidth(1.5)
-    ax_a.tick_params(axis="both", width=1.4, length=5)
-    ax_a.legend(
-        fontsize=13, loc="upper left", ncol=3, frameon=True,
-        facecolor="white", edgecolor="#d1d5db", framealpha=0.95
-    )
-
-    # --- Panel (b): Inconsistent Recon3D by Universal Subnetwork Size ---
-    sizes_b = sorted(ccme_u_stats["InconsModelSize"].unique())
-    x_b = np.arange(len(sizes_b))
-    w_bc = 0.19
-    offsets_bc = (np.arange(len(ccme_arms)) - (len(ccme_arms) - 1) / 2.0) * w_bc
-    grand_ccme = ccme_u_stats.groupby("Algo")["mean"].mean()
-
-    ax_b.yaxis.grid(True, linestyle="--", color="grey", alpha=0.30)
-    ax_b.set_axisbelow(True)
-    for k, arm in enumerate(ccme_arms):
-        sub = ccme_u_stats[ccme_u_stats["Algo"] == arm].set_index("InconsModelSize").reindex(sizes_b)
-        means = sub["mean"].to_numpy()
-        sds = sub["sd"].to_numpy()
-        lbl_b = f"{ccme_labels[arm]} (mean: {grand_ccme[arm]:,.0f})"
-        ax_b.bar(
-            x_b + offsets_bc[k], means, width=w_bc,
-            color=col_bc[arm], edgecolor=edge_bc[arm], linewidth=0.75,
-            label=lbl_b, zorder=3
-        )
-        ax_b.errorbar(
-            x_b + offsets_bc[k], means, yerr=sds,
-            fmt="none", ecolor="#111827", elinewidth=1.2, capsize=2.2, capthick=1.0, zorder=5
-        )
-
-    ax_b.set_xticks(x_b)
-    ax_b.set_xticklabels([f"{s:,}" for s in sizes_b], fontsize=12.0, fontweight="bold", rotation=45, ha="right")
-    ax_b.set_ylim(0, 6200)
-    ax_b.set_yticks([0, 1000, 2000, 3000, 4000, 5000, 6000])
-    ax_b.set_yticklabels(["0", "1,000", "2,000", "3,000", "4,000", "5,000", "6,000"], fontsize=13.0, fontweight="bold")
-    ax_b.set_xlabel("Number of reactions in inconsistent universal model", fontsize=14.5, fontweight="bold", labelpad=8)
-    ax_b.set_ylabel("Reactions in extracted model", fontsize=14.5, fontweight="bold", labelpad=8)
-    ax_b.set_title("b   Inconsistent subnetworks: by universal size", loc="left", fontsize=16.0, fontweight="bold", pad=12)
-    ax_b.spines["top"].set_visible(False)
-    ax_b.spines["right"].set_visible(False)
-    ax_b.spines["left"].set_linewidth(1.5)
-    ax_b.spines["bottom"].set_linewidth(1.5)
-    ax_b.tick_params(axis="both", width=1.4, length=5)
-    ax_b.legend(
-        fontsize=11.5, loc="upper left", ncol=1, frameon=True,
-        facecolor="white", edgecolor="#d1d5db", framealpha=0.95
-    )
-
-    # --- Panel (c): Inconsistent Recon3D by Core-Set Size ---
-    sizes_c = sorted(ccme_c_stats["NoOfCoreRxns"].unique())
-    x_c = np.arange(len(sizes_c))
-
-    ax_c.yaxis.grid(True, linestyle="--", color="grey", alpha=0.30)
-    ax_c.set_axisbelow(True)
-    for k, arm in enumerate(ccme_arms):
-        sub = ccme_c_stats[ccme_c_stats["Algo"] == arm].set_index("NoOfCoreRxns").reindex(sizes_c)
-        means = sub["mean"].to_numpy()
-        sds = sub["sd"].to_numpy()
-        lbl_c = f"{ccme_labels[arm]} (mean: {grand_ccme[arm]:,.0f})"
-        ax_c.bar(
-            x_c + offsets_bc[k], means, width=w_bc,
-            color=col_bc[arm], edgecolor=edge_bc[arm], linewidth=0.75,
-            label=lbl_c, zorder=3
-        )
-        ax_c.errorbar(
-            x_c + offsets_bc[k], means, yerr=sds,
-            fmt="none", ecolor="#111827", elinewidth=1.2, capsize=2.2, capthick=1.0, zorder=5
-        )
-
-    ax_c.set_xticks(x_c)
-    ax_c.set_xticklabels([f"{s:,}" for s in sizes_c], fontsize=12.0, fontweight="bold", rotation=45, ha="right")
-    ax_c.set_ylim(0, 5200)
-    ax_c.set_yticks([0, 1000, 2000, 3000, 4000, 5000])
-    ax_c.set_yticklabels(["0", "1,000", "2,000", "3,000", "4,000", "5,000"], fontsize=13.0, fontweight="bold")
-    ax_c.set_xlabel("Number of requested core reactions", fontsize=14.5, fontweight="bold", labelpad=8)
-    ax_c.set_ylabel("Reactions in extracted model", fontsize=14.5, fontweight="bold", labelpad=8)
-    ax_c.set_title("c   Inconsistent subnetworks: by core-set size", loc="left", fontsize=16.0, fontweight="bold", pad=12)
-    ax_c.spines["top"].set_visible(False)
-    ax_c.spines["right"].set_visible(False)
-    ax_c.spines["left"].set_linewidth(1.5)
-    ax_c.spines["bottom"].set_linewidth(1.5)
-    ax_c.tick_params(axis="both", width=1.4, length=5)
-    ax_c.legend(
-        fontsize=11.5, loc="upper left", ncol=1, frameon=True,
-        facecolor="white", edgecolor="#d1d5db", framealpha=0.95
-    )
+    by_u_draw = piv_cc.groupby(["InconsModelSize", "Draw"], as_index=False)[["diff_FC", "diff_SW", "diff_SPcc_SPc"]].mean()
+    by_c_draw = piv_cc.groupby(["NoOfCoreRxns", "Draw"], as_index=False)[["diff_FC", "diff_SW", "diff_SPcc_SPc"]].mean()
+    sp_cc_mean = piv_cc["SP"].mean()
+    pal_bc = [
+        ("diff_FC",       PAL["Fastcore"],     f"FastCC+Fastcore (mean {piv_cc['diff_FC'].mean():+.1f} rxns, *)"),
+        ("diff_SW",       PAL["Swiftcore"],    f"SwiftCC+Swiftcore (mean {piv_cc['diff_SW'].mean():+.1f} rxns, *)"),
+        ("diff_SPcc_SPc", PAL["SPECTRA_MILP"], f"SPECTRA_CC+SPECTRA_ME (mean {piv_cc['diff_SPcc_SPc'].mean():+.1f} rxns, n.s.)"),
+    ]
+    for ax_sub, df_g, g_col, xlab, tit in [
+        (ax_eb, by_u_draw, "InconsModelSize", "Inconsistent universal subnetwork size |U|", "b   Inconsistent subnetworks (by universal size |U|)"),
+        (ax_ec, by_c_draw, "NoOfCoreRxns",    "Requested core set size |C|",                "c   Inconsistent subnetworks (by requested core size |C|)"),
+    ]:
+        g_vals = sorted(df_g[g_col].unique())
+        xg = np.arange(len(g_vals))
+        ax_sub.axhline(0.0, color=PAL["SPECTRA"], ls="--", lw=1.5, zorder=2,
+                       label=f"SPECTRA_CC_ME baseline (mean {sp_cc_mean:,.1f} rxns)")
+        for idx, (ck, ch, lb) in enumerate(pal_bc):
+            mv = [df_g.loc[df_g[g_col] == u, ck].mean() for u in g_vals]
+            sv = [df_g.loc[df_g[g_col] == u, ck].std(ddof=1) for u in g_vals]
+            ax_sub.bar(xg + (idx - 1) * 0.26, mv, width=0.26, yerr=sv, capsize=2.0,
+                       color=ch, edgecolor=PAL["SPINE"], lw=0.5, error_kw=dict(lw=0.8, ecolor="#334155"), label=lb, zorder=3)
+        style_sub(ax_sub)
+        ax_sub.set_xticks(xg)
+        ax_sub.set_xticklabels([f"{int(u):,}" for u in g_vals], rotation=35, ha="right")
+        ax_sub.set_xlabel(xlab, fontweight="bold")
+        ax_sub.set_ylabel("Excess reactions over SPECTRA_CC_ME (Delta|N|)", fontweight="bold")
+        ax_sub.set_title(tit, loc="left", fontweight="bold", pad=8)
+    ax_eb.set_ylim(-118, 136)
+    ax_ec.set_ylim(-46, 60)
+    ax_eb.legend(loc="upper left", frameon=True, facecolor="white", edgecolor="#CBD5E1", fontsize=7.6)
 
     out_pdf = os.path.join(FIG_DIR, "SPECTRA_extracted_model_sizes.pdf")
     out_png = os.path.join(FIG_DIR, "SPECTRA_extracted_model_sizes.png")
-    fig.savefig(out_pdf, bbox_inches="tight")
-    fig.savefig(out_png, dpi=350, bbox_inches="tight")
-    plt.close(fig)
-    print(f"Saved NEW Supplementary Figure: {out_pdf} & {out_png}")
+    fig_ex.savefig(out_pdf, bbox_inches="tight")
+    fig_ex.savefig(out_png, dpi=300, bbox_inches="tight", facecolor="white")
+    plt.close(fig_ex)
+    print(f"Saved Supplementary Figure: {out_pdf} & {out_png}")
 
 
 def main():

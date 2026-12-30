@@ -1,6 +1,8 @@
 function fig2_init_env(withFasterCC)
 % fig2_init_env  Thread-safe, git-lock-free initialization of COBRA Toolbox,
-% Gurobi 11.0.3, finalized SPECTRA v2 (commit 69d2281), and optional FASTERCC.
+% Gurobi 11.0.3, finalized SPECTRA, optional FASTERCC, and isolated
+% fastcore_noremgene / swiftcore_noremgene wrappers (unused-gene pruning
+% disabled across all compared extraction methods; Methods 5.8).
 
 if nargin < 1 || isempty(withFasterCC)
     withFasterCC = false;
@@ -8,6 +10,7 @@ end
 
 paperRoot   = '/scratch/pavan/fig2_v2_paper';
 spectraSrc  = fullfile(paperRoot, 'SPECTRA', 'src');
+wrapDir     = fullfile(paperRoot, 'no_remgene_wrappers');
 cobraRoot   = '/scratch/pavan/cobratoolbox';
 fasterccDir = '/scratch/pavan/rFASTCORMICS/FASTERCC';
 
@@ -24,7 +27,11 @@ end
 addpath(genpath(fullfile(cobraRoot, 'src')));
 addpath(genpath(fullfile(cobraRoot, 'external')));
 
-% 3. Add optional FASTERCC (behind SPECTRA, ahead of rFASTCORMICS RNA-seq helpers)
+% 3. Bootstrap isolated fastcore_noremgene.m & swiftcore_noremgene.m wrappers
+%    (disabling COBRA removeUnusedGenes without modifying cobratoolbox in-place)
+ensure_noremgene_wrappers(cobraRoot, wrapDir);
+
+% 4. Add optional FASTERCC (behind SPECTRA, ahead of rFASTCORMICS RNA-seq helpers)
 if withFasterCC
     rRoot = fileparts(fasterccDir);
     rnaDir1 = fullfile(rRoot, 'rFASTCORMICS for RNA-seq data', 'Scripts');
@@ -34,12 +41,13 @@ if withFasterCC
     addpath(fasterccDir);
 end
 
-% 4. Prepend finalized SPECTRA src (commit 69d2281) + scripts + toy_models LAST so it has top precedence
-addpath(fullfile(paperRoot, 'toy_models'));
-addpath(fullfile(paperRoot, 'scripts'));
-addpath(spectraSrc); % top-level src only (avoid src/depricated)
+% 5. Prepend wrappers + scripts + toy_models + SPECTRA src LAST for top precedence
+addpath(wrapDir, '-begin');
+addpath(fullfile(paperRoot, 'toy_models'), '-begin');
+addpath(fullfile(paperRoot, 'scripts'), '-begin');
+addpath(spectraSrc, '-begin'); % top-level src only (avoid src/depricated)
 
-% 5. Initialize Gurobi for LP, MILP, QP, MIQP at default COBRA session tolerances (1e-6)
+% 6. Initialize Gurobi for LP, MILP, QP, MIQP at default COBRA session tolerances (1e-6)
 changeCobraSolver('gurobi', 'LP', 0, -1);
 changeCobraSolver('gurobi', 'MILP', 0, -1);
 changeCobraSolver('gurobi', 'QP', 0, -1);
@@ -47,7 +55,7 @@ changeCobraSolver('gurobi', 'MIQP', 0, -1);
 
 [feasTol, optTol] = getCobraSolverParams('LP', {'feasTol', 'optTol'});
 
-% 6. Strict path & LP-counter assertions
+% 7. Strict path & LP-counter assertions
 reqSpectra = {'spectraME', 'spectraME2', 'spectraCCME', 'spectraCC', ...
               'minNet', 'forward', 'forwardcc', 'reverse', 'optimBiomass', 'tradeOff', 'lpTolerances'};
 for k = 1:numel(reqSpectra)
@@ -56,12 +64,12 @@ for k = 1:numel(reqSpectra)
         'fig2_init_env:wrongSpectraPath', '%s resolved to %s instead of %s', reqSpectra{k}, p, spectraSrc);
 end
 
-assert(nargout('fastcore') == 5, 'fig2_init_env:fastcoreUnpatched', ...
-    'Expected 5 outputs on fastcore, got %d (%s)', nargout('fastcore'), which('fastcore'));
+assert(nargout('fastcore_noremgene') == 5, 'fig2_init_env:fastcoreWrapperBad', ...
+    'Expected 5 outputs on fastcore_noremgene, got %d (%s)', nargout('fastcore_noremgene'), which('fastcore_noremgene'));
 assert(nargout('fastcc') == 4, 'fig2_init_env:fastccUnpatched', ...
     'Expected 4 outputs on fastcc, got %d (%s)', nargout('fastcc'), which('fastcc'));
-assert(~isempty(which('swiftcore')) && ~isempty(which('swiftcc')), ...
-    'fig2_init_env:missingSwiftcore', 'swiftcore/swiftcc missing from path');
+assert(~isempty(which('swiftcore_noremgene')) && ~isempty(which('swiftcc')), ...
+    'fig2_init_env:missingSwiftcore', 'swiftcore_noremgene/swiftcc missing from path');
 
 if withFasterCC
     pF = which('fasterCC');
@@ -71,7 +79,7 @@ if withFasterCC
         'fasterCC does not have 3 outputs');
 end
 
-% 7. Warm up Gurobi MEX + license checkout once before any timed region
+% 8. Warm up Gurobi MEX + license checkout once before any timed region
 warmLP = struct('A', sparse([1, 1]), 'b', 1, 'csense', 'L', ...
     'lb', [0; 0], 'ub', [1; 1], 'c', [-1; -1], 'osense', 1);
 wSol = solveCobraLP(warmLP);
@@ -79,6 +87,30 @@ assert(wSol.stat == 1, 'fig2_init_env:gurobiWarmupFailed', 'Gurobi warm-up LP fa
 
 fprintf('fig2_init_env OK | host=%s | matlab=%s | session feasTol=%g optTol=%g | fasterCC=%d\n', ...
     getenv('HOSTNAME'), version('-release'), feasTol, optTol, double(withFasterCC));
+end
+
+function ensure_noremgene_wrappers(cobraRoot, wrapDir)
+if ~exist(wrapDir, 'dir')
+    mkdir(wrapDir);
+end
+fcDst = fullfile(wrapDir, 'fastcore_noremgene.m');
+if ~exist(fcDst, 'file')
+    fcSrc = fullfile(cobraRoot, 'src', 'dataIntegration', 'transcriptomics', 'FASTCORE', 'fastcore.m');
+    txt = fileread(fcSrc);
+    txt = regexprep(txt, '=\s*fastcore\(', '= fastcore_noremgene(', 'once');
+    txt = strrep(txt, 'tissueModel = removeUnusedGenes(tissueModel);', ...
+        '% tissueModel = removeUnusedGenes(tissueModel); % disabled for like-for-like extraction timing');
+    fid = fopen(fcDst, 'w'); fprintf(fid, '%s', txt); fclose(fid);
+end
+swDst = fullfile(wrapDir, 'swiftcore_noremgene.m');
+if ~exist(swDst, 'file')
+    swSrc = fullfile(cobraRoot, 'src', 'dataIntegration', 'transcriptomics', 'SWIFTCORE', 'swiftcore.m');
+    txt = fileread(swSrc);
+    txt = regexprep(txt, '=\s*swiftcore\(', '= swiftcore_noremgene(', 'once');
+    txt = strrep(txt, 'reconstruction = removeUnusedGenes(reconstruction);', ...
+        '% reconstruction = removeUnusedGenes(reconstruction); % disabled for like-for-like extraction timing');
+    fid = fopen(swDst, 'w'); fprintf(fid, '%s', txt); fclose(fid);
+end
 end
 
 function c = canonical_path(p)

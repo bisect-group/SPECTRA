@@ -135,7 +135,8 @@ ax_ec = fig_ex.add_subplot(gs_ex[1, 1])
 sizes_ea = sorted(piv_me["n_rxns"].unique())
 x_ea = np.arange(len(sizes_ea))
 w_ea = 0.19
-ax_ea.axhline(0.0, color=C_FIG2_BASE, ls="--", lw=1.6, zorder=2, label="SPECTRA_ME baseline (0 excess; mean 7,076.2 rxns)")
+ax_ea.axhline(0.0, color=C_FIG2_BASE, ls="--", lw=1.6, zorder=2,
+              label=f"SPECTRA_ME baseline (0 excess; mean {piv_me['SPECTRA_ME'].mean():,.1f} rxns)")
 for idx, (alg, col_h, s_tag) in enumerate([
     ("Fastcore",     C_FIG2_FC,  "*"),
     ("Swiftcore-WR", C_FIG2_SW,  "*"),
@@ -169,7 +170,8 @@ for ax_sub, df_g, g_col, xlab, tit in [
 ]:
     g_vals = sorted(df_g[g_col].unique())
     xg = np.arange(len(g_vals))
-    ax_sub.axhline(0.0, color=C_FIG2_BASE, ls="--", lw=1.6, zorder=2, label="SPECTRA_CC_ME baseline (mean 2,565.1 rxns)")
+    ax_sub.axhline(0.0, color=C_FIG2_BASE, ls="--", lw=1.6, zorder=2,
+                   label=f"SPECTRA_CC_ME baseline (mean {piv_cc['SP'].mean():,.1f} rxns)")
     for idx, (ck, ch, lb) in enumerate(pal_bc):
         mv = [df_g.loc[df_g[g_col] == u, ck].mean() for u in g_vals]
         sv = [df_g.loc[df_g[g_col] == u, ck].std(ddof=1) for u in g_vals]
@@ -181,6 +183,8 @@ for ax_sub, df_g, g_col, xlab, tit in [
     ax_sub.set_xlabel(xlab)
     ax_sub.set_ylabel("Excess reactions over SPECTRA_CC_ME (Δ|N|)")
     ax_sub.set_title(tit, loc="left", pad=8)
+ax_eb.set_ylim(-118, 136)
+ax_ec.set_ylim(-46, 60)
 ax_eb.legend(loc="upper left", frameon=True, facecolor="white", edgecolor="#CBD5E1", fontsize=7.6)
 fig_ex.savefig(f"{FIG_DIR}/SPECTRA_extracted_model_sizes.pdf", bbox_inches="tight")
 fig_ex.savefig(f"{FIG_DIR}/SPECTRA_extracted_model_sizes.png", dpi=300, bbox_inches="tight", facecolor="white")

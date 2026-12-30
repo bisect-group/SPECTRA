@@ -1,170 +1,157 @@
 #!/usr/bin/env python3
-"""render_fig5c_3panels.py
-Renders 3-panel Fig. 5c at the exact same canvas size figsize=(9.2, 5.1):
+"""analyze_ccle_1479_and_fig5c.py
+Renders 3-panel Figure 5c (cancer_pareto_speed_coverage.{pdf,png}) across all
+N = 1,479 CCLE CSMs from ccle_1479_new_spectra_metrics.csv:
   Panel 1: Hallmark recovery (% of 135 reactions, median +/- IQR)
-  Panel 2: Model size (Reactions per CSM |N|, median +/- IQR)
-  Panel 3: Extraction runtime (Time per CSM in s + total cohort time, median +/- IQR)
-With unpaired two-sided Mann-Whitney U square significance brackets (* / n.s.).
+  Panel 2: Extracted size (Reactions per CSM x10^3, median +/- IQR)
+  Panel 3: Runtime (Time per CSM in s + total cohort time, median +/- IQR,
+           benchmarked on identical 4-CPU nodes without disk I/O or unused-gene pruning)
+Significance brackets report Holm-Bonferroni-adjusted two-sided paired Wilcoxon
+signed-rank tests (*, p < 0.05; n.s., p >= 0.05).
 """
 import os
 import numpy as np
 import pandas as pd
-from scipy.stats import mannwhitneyu
+from scipy.stats import wilcoxon
 
 import matplotlib
-matplotlib.use('Agg')
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import matplotlib.ticker as mticker
-import seaborn as sns
 
-RERUN_ROOT = '/scratch/pavan/q_4_4/rerun_69d2281'
-OUT_DIR = os.path.join(RERUN_ROOT, 'results')
-FIG_DIR = os.path.join(RERUN_ROOT, 'figures')
+HERE = os.path.dirname(os.path.abspath(__file__))
+CSV_DEFAULT = os.path.join(HERE, "ccle_1479_new_spectra_metrics.csv")
+VIS_DIR = os.path.abspath(os.path.join(HERE, "..", "..", "Visualisations"))
+
+PAL = {
+    "SPECTRA":   "#0D7A78",
+    "Fastcore":  "#D97736",
+    "Swiftcore": "#4E79A7",
+    "INK":       "#0F172A",
+    "SPINE":     "#1E293B",
+    "GRID":      "#CBD5E1",
+}
 
 
-def add_bracket(ax, x1, x2, y, h, label, lw=1.4, fontsize=14.5):
-    ax.plot([x1, x1, x2, x2], [y, y + h, y + h, y], lw=lw, color='#111f33', clip_on=False)
-    va = 'center' if label == '*' else 'bottom'
-    dy = h + (0.32 * h if label == '*' else 0.14 * h)
-    fs = fontsize if label == '*' else fontsize - 3
-    ax.text(0.5 * (x1 + x2), y + dy, label, ha='center', va=va,
-            fontsize=fs, fontweight='bold', color='#111f33')
+def holm_adjust(pvals):
+    p = np.asarray(pvals, dtype=float)
+    m = len(p)
+    order = np.argsort(p)
+    adj = np.empty(m, dtype=float)
+    running = 0.0
+    for rank, idx in enumerate(order):
+        val = min(1.0, p[idx] * (m - rank))
+        running = max(running, val)
+        adj[idx] = running
+    return adj
+
+
+def style_ax(ax):
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.spines["left"].set_color(PAL["SPINE"])
+    ax.spines["bottom"].set_color(PAL["SPINE"])
+    ax.spines["left"].set_linewidth(0.9)
+    ax.spines["bottom"].set_linewidth(0.9)
+    ax.grid(axis="y", linestyle="--", linewidth=0.55, color=PAL["GRID"], alpha=0.55, zorder=0)
+    ax.set_axisbelow(True)
+
+
+def add_bracket(ax, x1, x2, y, h, label="*", lw=0.9, star_fs=9.5, ns_fs=7.8):
+    ax.plot([x1, x1, x2, x2], [y, y + h, y + h, y],
+            color=PAL["SPINE"], lw=lw, solid_joinstyle="miter", solid_capstyle="butt", clip_on=False, zorder=6)
+    is_star = (label == "*")
+    fs = star_fs if is_star else ns_fs
+    fw = "bold" if is_star else "semibold"
+    dy = h + (0.04 * h if is_star else 0.18 * h)
+    ax.text(0.5 * (x1 + x2), y + dy, label, ha="center", va="bottom",
+            fontsize=fs, fontweight=fw, color=PAL["INK"], zorder=7)
 
 
 def main():
-    df = pd.read_csv(os.path.join(OUT_DIR, 'ccle_1479_new_spectra_metrics.csv'))
+    plt.rcParams.update({
+        "pdf.fonttype": 42,
+        "ps.fonttype": 42,
+        "font.family": "sans-serif",
+        "font.sans-serif": ["DejaVu Sans", "Arial", "Helvetica"],
+        "font.size": 9.5,
+        "axes.titlesize": 10.5,
+        "axes.titleweight": "bold",
+        "axes.labelsize": 9.8,
+        "axes.labelweight": "bold",
+        "xtick.labelsize": 8.8,
+        "ytick.labelsize": 8.8,
+    })
 
-    sp_c = df['SPECTRA_hall_cov'].to_numpy(float) * 100.0
-    fc_c = df['Fastcore_W_hall_cov'].to_numpy(float) * 100.0
-    sw_c = df['Swiftcore_hall_cov'].to_numpy(float) * 100.0
+    df5c = pd.read_csv(CSV_DEFAULT)
+    sp_c = df5c["SPECTRA_hall_cov"].to_numpy(float) * 100.0
+    fc_c = df5c["Fastcore_W_hall_cov"].to_numpy(float) * 100.0
+    sw_c = df5c["Swiftcore_hall_cov"].to_numpy(float) * 100.0
+    sp_n = df5c["SPECTRA_N"].to_numpy(float) / 1000.0
+    fc_n = df5c["Fastcore_W_N"].to_numpy(float) / 1000.0
+    sw_n = df5c["Swiftcore_N"].to_numpy(float) / 1000.0
+    sp_t = df5c["SPECTRA_time_4cpu_s"].to_numpy(float)
+    fc_t = df5c["fcw_time_4cpu_s"].to_numpy(float)
+    sw_t = df5c["Swiftcore_time_4cpu_s"].to_numpy(float)
 
-    sp_n = df['SPECTRA_N'].to_numpy(float)
-    fc_n = df['Fastcore_W_N'].to_numpy(float)
-    sw_n = df['Swiftcore_N'].to_numpy(float)
+    p_cov = holm_adjust([wilcoxon(sp_c, fc_c).pvalue, wilcoxon(sp_c, sw_c).pvalue])
+    p_sz  = holm_adjust([wilcoxon(sp_n, fc_n).pvalue, wilcoxon(sp_n, sw_n).pvalue])
+    p_rt  = holm_adjust([wilcoxon(sp_t, fc_t).pvalue, wilcoxon(sp_t, sw_t).pvalue])
 
-    sp_t = df['SPECTRA_time_4cpu_s'].to_numpy(float)
-    fc_t = df['fcw_time_4cpu_s'].to_numpy(float)
-    sw_t = df['Swiftcore_time_4cpu_s'].to_numpy(float)
+    fig5ca, axes5ca = plt.subplots(1, 3, figsize=(6.2, 2.78), dpi=350)
+    cols_5c = [PAL["SPECTRA"], PAL["Fastcore"], PAL["Swiftcore"]]
+    lbls_5c = ["SPECTRA", "Fastcore", "Swiftcore"]
+    panels_5ca = [
+        ([sp_c, fc_c, sw_c], "Hallmark recovery", "% of 135 hallmarks", 62.0,
+         [f"{np.median(sp_c):.1f}%", f"{np.median(fc_c):.1f}%", f"{np.median(sw_c):.1f}%"], p_cov),
+        ([sp_n, fc_n, sw_n], "Extracted size", "Reactions (×10³)", 5.8,
+         [f"{np.median(sp_n)*1000:,.0f}", f"{np.median(fc_n)*1000:,.0f}", f"{np.median(sw_n)*1000:,.0f}"], p_sz),
+        ([sp_t, fc_t, sw_t], "Runtime", "Time per CSM (s)", 0.0,
+         [f"{np.median(sp_t):.1f} s\n({sp_t.sum()/3600.0:.1f} h)",
+          f"{np.median(fc_t):.1f} s\n({fc_t.sum()/3600.0:.1f} h)",
+          f"{np.median(sw_t):.1f} s\n({sw_t.sum()/3600.0:.1f} h)"], p_rt),
+    ]
 
-    sig_cov_fc = '*' if mannwhitneyu(sp_c, fc_c, alternative='two-sided').pvalue < 0.05 else 'n.s.'
-    sig_cov_sw = '*' if mannwhitneyu(sp_c, sw_c, alternative='two-sided').pvalue < 0.05 else 'n.s.'
-    sig_n_fc   = '*' if mannwhitneyu(sp_n, fc_n, alternative='two-sided').pvalue < 0.05 else 'n.s.'
-    sig_n_sw   = '*' if mannwhitneyu(sp_n, sw_n, alternative='two-sided').pvalue < 0.05 else 'n.s.'
-    sig_rt_fc  = '*' if mannwhitneyu(sp_t, fc_t, alternative='two-sided').pvalue < 0.05 else 'n.s.'
-    sig_rt_sw  = '*' if mannwhitneyu(sp_t, sw_t, alternative='two-sided').pvalue < 0.05 else 'n.s.'
+    for ax, (arrs, tit, ylab, y_lo, v_txts, p_pair) in zip(axes5ca, panels_5ca):
+        meds = [np.median(a) for a in arrs]
+        q25s = [np.percentile(a, 25) for a in arrs]
+        q75s = [np.percentile(a, 75) for a in arrs]
+        yerr = [[m - l for m, l in zip(meds, q25s)], [u - m for m, u in zip(meds, q75s)]]
+        ax.bar([0, 1, 2], meds, width=0.62, color=cols_5c, edgecolor=PAL["SPINE"], lw=0.75, zorder=3)
+        ax.errorbar([0, 1, 2], meds, yerr=yerr, fmt="none", ecolor=PAL["INK"], elinewidth=1.0, capsize=2.5, zorder=4)
+        peak_err = max(q75s)
+        r_sp = peak_err - y_lo
+        b1 = peak_err + 0.12 * r_sp
+        hb = 0.045 * r_sp
+        b2 = b1 + 0.19 * r_sp
+        y_hi = b2 + 0.19 * r_sp
+        for xi, (m, q75_i, txt) in enumerate(zip(meds, q75s, v_txts)):
+            if tit != "Runtime":
+                y_lbl = y_lo + 0.17 * (peak_err - y_lo)
+                c_txt = "white"
+            else:
+                if (m - y_lo) >= 0.45 * r_sp:
+                    y_lbl = m * 0.42
+                    c_txt = "white"
+                else:
+                    y_lbl = q75_i + 0.16 * r_sp
+                    c_txt = PAL["INK"]
+            ax.text(xi, y_lbl, txt, ha="center", va="center", fontsize=6.7, fontweight="bold", color=c_txt, zorder=5)
+        add_bracket(ax, 0.02, 0.98, b1, hb, "*" if p_pair[0] < 0.05 else "n.s.", star_fs=9.5)
+        add_bracket(ax, 0.02, 1.98, b2, hb, "*" if p_pair[1] < 0.05 else "n.s.", star_fs=9.5)
+        style_ax(ax)
+        ax.set_ylim(y_lo, y_hi)
+        ax.set_xticks([0, 1, 2])
+        ax.set_xticklabels(lbls_5c, fontsize=7.8, fontweight="bold", rotation=12)
+        ax.set_ylabel(ylab, fontsize=8.6)
+        ax.set_title(tit, fontsize=9.2, pad=5)
 
-    sns.set_theme(style='ticks', context='paper')
-    fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(9.2, 5.1))
-
-    methods_lbl = ['SPECTRA', 'Fastcore', 'Swiftcore']
-    x_pos = np.array([0, 1, 2])
-    cols = ['#076d6d', '#80c080', '#08306b']
-    edge_cols = ['#044747', '#2e6f40', '#051f45']
-    inside_cols = ['white', '#112b11', 'white']
-    bar_w = 0.65
-
-    # --- Panel 1: Hallmark recovery ---
-    cov_list = [sp_c, fc_c, sw_c]
-    med_c = [np.median(v) for v in cov_list]
-    q25_c = [np.percentile(v, 25) for v in cov_list]
-    q75_c = [np.percentile(v, 75) for v in cov_list]
-
-    ax1.bar(x_pos, med_c, width=bar_w, color=cols, edgecolor=edge_cols, linewidth=1.15, alpha=0.93)
-    ax1.errorbar(x_pos, med_c,
-                 yerr=[[m - q25 for m, q25 in zip(med_c, q25_c)],
-                       [q75 - m for m, q75 in zip(med_c, q75_c)]],
-                 fmt='none', ecolor='#111111', elinewidth=1.8, capsize=4.2, capthick=1.6, zorder=5)
-    for i, (xp, m) in enumerate(zip(x_pos, med_c)):
-        ax1.text(xp, 36.0, f"{m:.1f}%", ha='center', va='center',
-                 fontsize=9.3, fontweight='bold', color=inside_cols[i])
-    top_c = max(q75_c)
-    add_bracket(ax1, 0, 1, top_c + 3.5, 2.5, sig_cov_fc, lw=1.4, fontsize=14.5)
-    add_bracket(ax1, 0, 2, top_c + 12.0, 2.5, sig_cov_sw, lw=1.4, fontsize=14.5)
-    ax1.set_title('Hallmark recovery', fontsize=12.6, fontweight='bold', pad=9)
-    ax1.set_xticks(x_pos)
-    ax1.set_xticklabels(methods_lbl, fontsize=9.5, fontweight='bold')
-    ax1.set_xlim(-0.56, 2.56)
-    ax1.set_ylim(0, 105)
-    ax1.set_yticks([0, 25, 50, 75, 100])
-    ax1.set_ylabel('% of 135 reactions (median ± IQR)', fontsize=11.0, fontweight='bold')
-    ax1.tick_params(axis='y', labelsize=10.2)
-    ax1.grid(axis='y', linestyle='--', color='grey', alpha=0.22)
-    sns.despine(ax=ax1)
-
-    # --- Panel 2: Extracted model size |N| (plotted in thousands for compact y-axis, exact integer inside bar) ---
-    n_list = [sp_n / 1000.0, fc_n / 1000.0, sw_n / 1000.0]
-    med_n = [np.median(v) for v in n_list]
-    q25_n = [np.percentile(v, 25) for v in n_list]
-    q75_n = [np.percentile(v, 75) for v in n_list]
-    med_n_int = [int(round(np.median(v))) for v in [sp_n, fc_n, sw_n]]
-
-    ax2.bar(x_pos, med_n, width=bar_w, color=cols, edgecolor=edge_cols, linewidth=1.15, alpha=0.93)
-    ax2.errorbar(x_pos, med_n,
-                 yerr=[[m - q25 for m, q25 in zip(med_n, q25_n)],
-                       [q75 - m for m, q75 in zip(med_n, q75_n)]],
-                 fmt='none', ecolor='#111111', elinewidth=1.8, capsize=4.2, capthick=1.6, zorder=5)
-    for i, (xp, m_i) in enumerate(zip(x_pos, med_n_int)):
-        ax2.text(xp, 3.25, f"{m_i:,}", ha='center', va='center',
-                 fontsize=9.3, fontweight='bold', color=inside_cols[i])
-    top_n = max(q75_n)
-    add_bracket(ax2, 0, 1, top_n + 0.35, 0.24, sig_n_fc, lw=1.4, fontsize=14.5)
-    add_bracket(ax2, 0, 2, top_n + 1.15, 0.24, sig_n_sw, lw=1.4, fontsize=14.5)
-    ax2.set_title('Model size', fontsize=12.6, fontweight='bold', pad=9)
-    ax2.set_xticks(x_pos)
-    ax2.set_xticklabels(methods_lbl, fontsize=9.5, fontweight='bold')
-    ax2.set_xlim(-0.56, 2.56)
-    ax2.set_ylim(0, 9.8)
-    ax2.set_yticks([0, 2, 4, 6, 8])
-    ax2.set_ylabel('Reactions, ×10³ (median ± IQR)', fontsize=11.0, fontweight='bold')
-    ax2.tick_params(axis='y', labelsize=10.2)
-    ax2.grid(axis='y', linestyle='--', color='grey', alpha=0.22)
-    sns.despine(ax=ax2)
-
-    # --- Panel 3: Extraction runtime ---
-    rt_list = [sp_t, fc_t, sw_t]
-    med_t = [np.median(v) for v in rt_list]
-    q25_t = [np.percentile(v, 25) for v in rt_list]
-    q75_t = [np.percentile(v, 75) for v in rt_list]
-
-    ax3.bar(x_pos, med_t, width=bar_w, color=cols, edgecolor=edge_cols, linewidth=1.15, alpha=0.93)
-    ax3.errorbar(x_pos, med_t,
-                 yerr=[[m - q25 for m, q25 in zip(med_t, q25_t)],
-                       [q75 - m for m, q75 in zip(med_t, q75_t)]],
-                 fmt='none', ecolor='#111111', elinewidth=1.8, capsize=4.2, capthick=1.6, zorder=5)
-
-    def fmt_tot(arr):
-        tot_s = arr.sum()
-        return f"{tot_s/60:.0f}m" if tot_s < 3600 else f"{tot_s/3600:.1f}h"
-
-    top_t = max(q75_t)
-    tot_labels = [f"{med_t[i]:.1f} s\n({fmt_tot(rt_list[i])})" for i in range(3)]
-    for i, (xp, m, q25, q75, lbl) in enumerate(zip(x_pos, med_t, q25_t, q75_t, tot_labels)):
-        if q25 > 0.36 * top_t:
-            ax3.text(xp, 0.50 * q25, lbl, ha='center', va='center',
-                     fontsize=9.1, fontweight='bold', color=inside_cols[i], linespacing=1.12)
-        else:
-            ax3.text(xp, q75 + 0.045 * top_t, lbl, ha='center', va='bottom',
-                     fontsize=9.2, fontweight='bold', color='#1f1f1f', linespacing=1.10)
-
-    h_b = 0.045 * top_t
-    add_bracket(ax3, 0, 1, top_t + 0.08 * top_t, h_b, sig_rt_fc, lw=1.4, fontsize=14.5)
-    add_bracket(ax3, 0, 2, top_t + 0.23 * top_t, h_b, sig_rt_sw, lw=1.4, fontsize=14.5)
-    ax3.set_title('Extraction runtime', fontsize=12.6, fontweight='bold', pad=9)
-    ax3.set_xticks(x_pos)
-    ax3.set_xticklabels(methods_lbl, fontsize=9.5, fontweight='bold')
-    ax3.set_xlim(-0.56, 2.56)
-    ax3.set_ylim(0, top_t * 1.42)
-    ax3.set_ylabel('Time per CSM, s (median ± IQR)', fontsize=11.0, fontweight='bold')
-    ax3.tick_params(axis='y', labelsize=10.2)
-    ax3.grid(axis='y', linestyle='--', color='grey', alpha=0.22)
-    sns.despine(ax=ax3)
-
-    plt.tight_layout(w_pad=0.95)
-    plt.savefig(os.path.join(FIG_DIR, 'cancer_5c_new_spectra_3bars.pdf'), dpi=300, bbox_inches='tight')
-    plt.savefig(os.path.join(FIG_DIR, 'cancer_5c_new_spectra_3bars.png'), dpi=300, bbox_inches='tight')
-    plt.close()
-    print("Saved 3-panel Fig. 5c cancer_5c_new_spectra_3bars.pdf/.png!", flush=True)
+    fig5ca.tight_layout(w_pad=0.6)
+    os.makedirs(VIS_DIR, exist_ok=True)
+    fig5ca.savefig(os.path.join(VIS_DIR, "cancer_pareto_speed_coverage.pdf"), bbox_inches="tight")
+    fig5ca.savefig(os.path.join(VIS_DIR, "cancer_pareto_speed_coverage.png"), dpi=350, bbox_inches="tight", facecolor="white")
+    plt.close(fig5ca)
+    print(f"Saved cancer_pareto_speed_coverage.pdf/.png to {VIS_DIR}")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

@@ -72,7 +72,8 @@ Every figure, case study, and supplementary benchmark in the *Genome Biology* ma
 Benchmarks `spectraME`, `spectraCCME`, and `spectraCC` against `FASTCORE`, `SWIFTCORE`, `FASTCC`, `SWIFTCC`, and `FASTERCC` across consistent and inconsistent `Recon3D` submodels, expanded multi-cluster `Recon3D` models (up to ~184,000 reactions), random-media AGORA2 communities, and the whole-body Harvey reconstruction, alongside illustrative toy-network demonstrations.
 
 - **Reproducibility scripts:**
-  - `RuntimeComparisons/scripts/run_fig2a_me_task.m`: Model extraction (`spectraME` vs. `Fastcore` and `Swiftcore`) on consistent `Recon3D` across 10 core sizes (Fig. 2a).
+  - `RuntimeComparisons/scripts/fig2_init_env.m`: Initializes Gurobi and COBRA Toolbox and bootstraps isolated `fastcore_noremgene` and `swiftcore_noremgene` wrappers so post-extraction unused-gene pruning (`removeUnusedGenes`) is disabled across all compared extraction algorithms (Methods 5.8).
+  - `RuntimeComparisons/scripts/run_fig2a_me_task.m`: Model extraction (`spectraME` vs. `Fastcore` and `Swiftcore`) on consistent `Recon3D` across 10 core sizes (Fig. 2a, SI Figs. S9 to S10).
   - `RuntimeComparisons/scripts/run_fig2b_ccme_task.m`: Simultaneous consistency checking and model extraction (`spectraCCME` vs. two-step pipelines) on inconsistent `Recon3D` (Fig. 2b).
   - `RuntimeComparisons/scripts/run_fig2c_cc_task.m` & `run_fig2c_single_draw.m`: Flux consistency checking (`spectraCC` vs. `FASTERCC`, `FASTCC`, `SWIFTCC`) with FVA adjudication (Fig. 2c).
   - `RuntimeComparisons/scripts/run_all_si_toys.m` & `Toy_models/`: Reproduces all Supplementary Section S1.1 to S1.7 toy-network examples (stoichiometric vs. topological consistency, reversible pathways, random weights, and alternative optima).
@@ -123,7 +124,7 @@ Introduces the curated flux-consistent human metabolic network `Recon3D+` (`11,3
   - `Recon3D+/CancerCoreReactions.csv` & `BuildCancerModels/coverage_core/CancerCoreReactions.csv` (**Additional file 5**: 135 curated cancer hallmark reactions).
 - **1,479 CCLE CSM Reconstruction & Hallmark Recovery (Fig. 5c):**
   - Public input transcriptomics: DepMap Public 23Q4 at https://doi.org/10.25452/figshare.plus.24667905.v2.
-  - Scripts: `BuildCancerModels/DepMapModels_Recon/{PrepareDepMapData.m,GiniReactionImportance.m,BuildDepMapModels.m,run_sp_new_array.m,run_fastCoreWeighted_array.m,run_timing_1479_array.m}` and `BuildCancerModels/coverage_core/analyze_ccle_1479_and_fig5c.py`.
+  - Scripts: `BuildCancerModels/DepMapModels_Recon/{PrepareDepMapData.m,GiniReactionImportance.m,BuildDepMapModels.m,run_sp_new_array.m,run_fastCoreWeighted_array.m,run_timing_1479_array.m}` (4-CPU node benchmarking without disk I/O or unused-gene pruning inside timing blocks; Methods 5.11) and `BuildCancerModels/coverage_core/analyze_ccle_1479_and_fig5c.py`.
   - Summary tables: `BuildCancerModels/coverage_core/ccle_1479_new_spectra_metrics.csv` and `ccle_1479_new_stats.csv`.
 - **Paired Cancer vs. Normal FVA, FSR/FEA, & 80-Chain RHMC MCMC Sampling (Fig. 5d, Additional files 6 to 8):**
   - Scripts: `BuildCancerModels/DepMapModels_Recon/run_fva20_array.m`, `BuildCancerModels/flux_results/{fsranalysis_ccle_sprint.m,run_fsr_fea_mcmc_corroboration.py}`, `BuildCancerModels/flux_sampling/scripts/run_rhmc_new_chain.m`, and `BuildCancerModels/scripts_v2/{analyze_stage2a_1479_and_fsr_fea.py,finalize_stage3_mcmc_and_plots.py}`.

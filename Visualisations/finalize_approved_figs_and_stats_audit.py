@@ -413,7 +413,9 @@ panels_5ca = [
     ([sp_n, fc_n, sw_n], "Extracted size", "Reactions (×10³)", 5.8,
      [f"{np.median(sp_n)*1000:,.0f}", f"{np.median(fc_n)*1000:,.0f}", f"{np.median(sw_n)*1000:,.0f}"]),
     ([sp_t, fc_t, sw_t], "Runtime", "Time per CSM (s)", 0.0,
-     ["3.0 s\n(1.4 h)", "8.9 s\n(3.9 h)", "18.7 s\n(7.8 h)"]),
+     [f"{np.median(sp_t):.1f} s\n({sp_t.sum()/3600.0:.1f} h)",
+      f"{np.median(fc_t):.1f} s\n({fc_t.sum()/3600.0:.1f} h)",
+      f"{np.median(sw_t):.1f} s\n({sw_t.sum()/3600.0:.1f} h)"]),
 ]
 for ax, (arrs, tit, ylab, y_lo, v_txts) in zip(axes5ca, panels_5ca):
     meds = [np.median(a) for a in arrs]
@@ -424,14 +426,22 @@ for ax, (arrs, tit, ylab, y_lo, v_txts) in zip(axes5ca, panels_5ca):
     ax.errorbar([0, 1, 2], meds, yerr=yerr, fmt="none", ecolor=PAL["INK"], elinewidth=1.0, capsize=2.5, zorder=4)
     peak_err = max(q75s)
     r_sp = peak_err - y_lo
-    b1 = peak_err + 0.11 * r_sp
+    b1 = peak_err + 0.12 * r_sp
     hb = 0.045 * r_sp
     b2 = b1 + 0.19 * r_sp
     y_hi = b2 + 0.19 * r_sp
-    for xi, (m, txt) in enumerate(zip(meds, v_txts)):
-        y_lbl = y_lo + 0.17 * (peak_err - y_lo) if tit != "Runtime" else (q75s[0] + 0.12 * r_sp if xi == 0 else m * 0.42)
-        c_txt = "white" if not (tit == "Runtime" and xi == 0) else PAL["INK"]
-        ax.text(xi, y_lbl, txt, ha="center", va="center", fontsize=6.9, fontweight="bold", color=c_txt, zorder=5)
+    for xi, (m, q75_i, txt) in enumerate(zip(meds, q75s, v_txts)):
+        if tit != "Runtime":
+            y_lbl = y_lo + 0.17 * (peak_err - y_lo)
+            c_txt = "white"
+        else:
+            if (m - y_lo) >= 0.45 * r_sp:
+                y_lbl = m * 0.42
+                c_txt = "white"
+            else:
+                y_lbl = q75_i + 0.16 * r_sp
+                c_txt = PAL["INK"]
+        ax.text(xi, y_lbl, txt, ha="center", va="center", fontsize=6.7, fontweight="bold", color=c_txt, zorder=5)
     add_bracket(ax, 0.02, 0.98, b1, hb, "*", star_fs=9.5)
     add_bracket(ax, 0.02, 1.98, b2, hb, "*", star_fs=9.5)
     style_ax(ax)
@@ -474,7 +484,8 @@ ax_ec = fig_ex.add_subplot(gs_ex[1, 1])
 sizes_ea = sorted(piv_me["n_rxns"].unique())
 x_ea = np.arange(len(sizes_ea))
 w_ea = 0.19
-ax_ea.axhline(0.0, color=PAL["SPECTRA"], ls="--", lw=1.5, zorder=2, label="SPECTRA_ME baseline (0 excess; mean 7,076.2 rxns)")
+ax_ea.axhline(0.0, color=PAL["SPECTRA"], ls="--", lw=1.5, zorder=2,
+              label=f"SPECTRA_ME baseline (0 excess; mean {piv_me['SPECTRA_ME'].mean():,.1f} rxns)")
 for idx, (alg, col_h, s_tag) in enumerate([
     ("Fastcore",     PAL["Fastcore"],     "*"),
     ("Swiftcore-WR", PAL["Swiftcore"],    "*"),
@@ -508,7 +519,8 @@ for ax_sub, df_g, g_col, xlab, tit in [
 ]:
     g_vals = sorted(df_g[g_col].unique())
     xg = np.arange(len(g_vals))
-    ax_sub.axhline(0.0, color=PAL["SPECTRA"], ls="--", lw=1.5, zorder=2, label="SPECTRA_CC_ME baseline (mean 2,565.1 rxns)")
+    ax_sub.axhline(0.0, color=PAL["SPECTRA"], ls="--", lw=1.5, zorder=2,
+                   label=f"SPECTRA_CC_ME baseline (mean {piv_cc['SP'].mean():,.1f} rxns)")
     for idx, (ck, ch, lb) in enumerate(pal_bc):
         mv = [df_g.loc[df_g[g_col] == u, ck].mean() for u in g_vals]
         sv = [df_g.loc[df_g[g_col] == u, ck].std(ddof=1) for u in g_vals]
@@ -520,6 +532,8 @@ for ax_sub, df_g, g_col, xlab, tit in [
     ax_sub.set_xlabel(xlab)
     ax_sub.set_ylabel("Excess reactions over SPECTRA_CC_ME (Δ|N|)")
     ax_sub.set_title(tit, loc="left", pad=8)
+ax_eb.set_ylim(-118, 136)
+ax_ec.set_ylim(-46, 60)
 ax_eb.legend(loc="upper left", frameon=True, facecolor="white", edgecolor="#CBD5E1", fontsize=7.6)
 fig_ex.savefig(f"{FIG_DIR}/SPECTRA_extracted_model_sizes.pdf", bbox_inches="tight")
 fig_ex.savefig(f"{FIG_DIR}/SPECTRA_extracted_model_sizes.png", dpi=300, bbox_inches="tight", facecolor="white")

@@ -1,11 +1,12 @@
 function run_fig2b_ccme_task(taskIdx)
 % run_fig2b_ccme_task  Figure 2b + Supplementary Table S_tab:ccme_runtime
-% + Panel (b) of Extracted Model Size SI Fig.
+% + Panels (b,c) of Extracted Model Size SI Fig.
 %
 % Evaluates all 4 pipelines (FC = FastCC+Fastcore, SW = SwiftCC+Swiftcore,
 % SPcc_SPc = SPECTRA_CC+SPECTRA_ME, SP = SPECTRA_CC_ME) on the exact 360
 % inconsistent Recon3D subnetwork instances (12 universal sizes x 3 draws x
-% 10 core sizes = 30 instances/size), on identical SLURM node/CPU.
+% 10 core sizes = 30 instances/size), on identical SLURM node/CPU with
+% unused-gene pruning (removeUnusedGenes) disabled across all extraction steps.
 
 fig2_init_env(false);
 
@@ -16,9 +17,6 @@ nCoreList = [50 600 1150 1700 2250 2800 3350 3900 4450 5000];
 nDraws    = 3;
 tol       = 1e-4;
 
-% Distinct unpinned stream for stochastic algorithm calls
-rng(50260000 + 1000 * taskIdx, 'twister');
-
 S = load('/scratch/pavan/FASTERCC_comparison/base/consRecon3D.mat');
 base = S.consRecon3D;
 
@@ -26,16 +24,14 @@ outDir = '/scratch/pavan/fig2_v2_paper/results_ccme';
 if ~exist(outDir, 'dir'), mkdir(outDir); end
 csvPath = fullfile(outDir, sprintf('ccme_size_%05d.csv', nU));
 fid = fopen(csvPath, 'w');
-fprintf(fid, 'Algo,InconsModelSize,Draw,NoOfCoreRxns,Runtime,LPS,nConsistent,nTrueConsCore,nExtracted,nExtractedFixedFC,fcEmptyNonCoreBug,nAddedNonCore,nConsCoreRetained,nBlockedInExtracted,error\n');
+fprintf(fid, 'Algo,InconsModelSize,Draw,NoOfCoreRxns,Runtime,CC_Sec,ME_Sec,LPS,nConsistent,nTrueConsCore,nExtracted,nExtractedFixedFC,fcEmptyNonCoreBug,nAddedNonCore,nConsCoreRetained,nGenesKept,error\n');
 fclose(fid);
 
 for draw = 1:nDraws
-    % Deterministic subnetwork generation matching q_2_1_bench bit-for-bit
-    sRun = rng;
+    % Deterministic subnetwork generation
     seedU = 20260000 + 1000 * nU + draw;
     rng(seedU, 'twister');
     rxnID = sort(randsample(numel(base.rxns), nU));
-    rng(sRun);
 
     dropNames = base.rxns(setdiff((1:numel(base.rxns))', rxnID));
     InconsModel = removeRxns(base, dropNames);
@@ -75,27 +71,29 @@ for draw = 1:nDraws
         nC = nCoreList(j);
         if nC > numel(InconsModel.rxns), continue; end
 
-        sRun = rng;
         seedC = 30260000 + 10000 * nU + 100 * draw + j;
         rng(seedC, 'twister');
         core = sort(randsample(numel(InconsModel.rxns), nC));
-        rng(sRun);
 
         coreMask = false(numel(InconsModel.rxns), 1);
         coreMask(core) = true;
         trueConsCoreNames = InconsModel.rxns(coreMask & gtConsMask);
         nTrueConsCore = numel(trueConsCoreNames);
 
+        pairSeed = 50260000 + 10000 * taskIdx + 100 * draw + j;
+
         % -----------------------------------------------------------------
-        % 1. FastCC + Fastcore ('FC')
+        % 1. FastCC + Fastcore ('FC', removeUnusedGenes disabled)
         % -----------------------------------------------------------------
         try
+            rng(pairSeed + 100, 'twister');
             tic;
             cf = find(ismember(m_fc.rxns, InconsModel.rxns(core)));
             if isempty(cf)
-                t_fc_me = toc; lps_fc = 0; m1 = removeRxns(m_fc, m_fc.rxns);
+                lps_fc = 0; m1 = removeRxns(m_fc, m_fc.rxns);
+                t_fc_me = toc;
             else
-                [m1, ~, ~, ~, lps_fc] = fastcore(m_fc, cf, tol);
+                [m1, ~, ~, ~, lps_fc] = fastcore_noremgene(m_fc, cf, tol);
                 t_fc_me = toc;
             end
             tTot = t_fcc + t_fc_me;
@@ -108,32 +106,36 @@ for draw = 1:nDraws
             end
             nAdd = nExtFixed - nTrueConsCore;
             nRet = sum(ismember(trueConsCoreNames, m1.rxns));
-            nBlk = check_blocked_count(m1);
-            append_row(csvPath, sprintf('FC,%d,%d,%d,%.6f,%d,%d,%d,%d,%d,%d,%d,%d,%d,\n', ...
-                nU, draw, nC, tTot, lpTot, numel(a_fc), nTrueConsCore, nExt, nExtFixed, fcBug, nAdd, nRet, nBlk));
+            append_row(csvPath, sprintf('FC,%d,%d,%d,%.6f,%.6f,%.6f,%d,%d,%d,%d,%d,%d,%d,%d,%d,\n', ...
+                nU, draw, nC, tTot, t_fcc, t_fc_me, lpTot, numel(a_fc), nTrueConsCore, nExt, nExtFixed, fcBug, nAdd, nRet, numel(m1.genes)));
         catch ME
             msg = clean_err(ME.message);
             fprintf(2, '  FC failed nU=%d d=%d nC=%d: %s\n', nU, draw, nC, msg);
-            append_row(csvPath, sprintf('FC,%d,%d,%d,NaN,NaN,%d,%d,NaN,NaN,0,NaN,NaN,NaN,%s\n', ...
+            append_row(csvPath, sprintf('FC,%d,%d,%d,NaN,NaN,NaN,NaN,%d,%d,NaN,NaN,0,NaN,NaN,NaN,%s\n', ...
                 nU, draw, nC, numel(a_fc), nTrueConsCore, msg));
         end
 
         % -----------------------------------------------------------------
-        % 2. SPECTRA_CC + SPECTRA_ME ('SPcc_SPc') - end-to-end timed
+        % 2. SPECTRA_CC + SPECTRA_ME ('SPcc_SPc')
         % -----------------------------------------------------------------
         try
             for att = 1:8
                 try
+                    rng(pairSeed + 200, 'twister');
                     tic;
                     [a_sp, lps1] = spectraCC(InconsModel, tol);
                     m_sp = removeRxns(InconsModel, InconsModel.rxns(setdiff((1:numel(InconsModel.rxns))', a_sp)));
+                    t_sp_cc = toc;
+                    tic;
                     cf_sp = find(ismember(m_sp.rxns, InconsModel.rxns(core)));
                     if isempty(cf_sp)
-                        tTot = toc; lps2 = 0; m1 = removeRxns(m_sp, m_sp.rxns);
+                        lps2 = 0; m1 = removeRxns(m_sp, m_sp.rxns);
+                        t_sp_me = toc;
                     else
                         [m1, lps2] = spectraME(m_sp, cf_sp, tol);
-                        tTot = toc;
+                        t_sp_me = toc;
                     end
+                    tTot = t_sp_cc + t_sp_me;
                     break;
                 catch ME_in
                     if att < 8 && (contains(ME_in.message, '10009') || contains(lower(ME_in.message), 'license'))
@@ -146,22 +148,22 @@ for draw = 1:nDraws
             nExt = numel(m1.rxns);
             nAdd = nExt - nTrueConsCore;
             nRet = sum(ismember(trueConsCoreNames, m1.rxns));
-            nBlk = check_blocked_count(m1);
-            append_row(csvPath, sprintf('SPcc_SPc,%d,%d,%d,%.6f,%d,%d,%d,%d,%d,0,%d,%d,%d,\n', ...
-                nU, draw, nC, tTot, lps1 + lps2, numel(a_sp), nTrueConsCore, nExt, nExt, nAdd, nRet, nBlk));
+            append_row(csvPath, sprintf('SPcc_SPc,%d,%d,%d,%.6f,%.6f,%.6f,%d,%d,%d,%d,%d,0,%d,%d,%d,\n', ...
+                nU, draw, nC, tTot, t_sp_cc, t_sp_me, lps1 + lps2, numel(a_sp), nTrueConsCore, nExt, nExt, nAdd, nRet, numel(m1.genes)));
         catch ME
             msg = clean_err(ME.message);
             fprintf(2, '  SPcc_SPc failed nU=%d d=%d nC=%d: %s\n', nU, draw, nC, msg);
-            append_row(csvPath, sprintf('SPcc_SPc,%d,%d,%d,NaN,NaN,NaN,%d,NaN,NaN,0,NaN,NaN,NaN,%s\n', ...
+            append_row(csvPath, sprintf('SPcc_SPc,%d,%d,%d,NaN,NaN,NaN,NaN,NaN,%d,NaN,NaN,0,NaN,NaN,NaN,%s\n', ...
                 nU, draw, nC, nTrueConsCore, msg));
         end
 
         % -----------------------------------------------------------------
-        % 3. SPECTRA_CC_ME ('SP') - end-to-end timed
+        % 3. SPECTRA_CC_ME ('SP')
         % -----------------------------------------------------------------
         try
             for att = 1:8
                 try
+                    rng(pairSeed + 300, 'twister');
                     tic;
                     cs = find(ismember(1:numel(InconsModel.rxns), core));
                     [m1, blkCoreOut, lps_sp] = spectraCCME(InconsModel, cs, tol);
@@ -178,28 +180,29 @@ for draw = 1:nDraws
             nExt = numel(m1.rxns);
             nAdd = nExt - nTrueConsCore;
             nRet = sum(ismember(trueConsCoreNames, m1.rxns));
-            nBlk = check_blocked_count(m1);
-            append_row(csvPath, sprintf('SP,%d,%d,%d,%.6f,%d,%d,%d,%d,%d,0,%d,%d,%d,\n', ...
-                nU, draw, nC, tTot, lps_sp, nTrueConsUniv, nTrueConsCore, nExt, nExt, nAdd, nRet, nBlk));
-            fprintf('  nU=%5d d=%d nC=%4d (consC=%4d) | SP=%.2fs (%d LPs, ext=%d, blk=%d, blkCore=%d)\n', ...
-                nU, draw, nC, nTrueConsCore, tTot, lps_sp, nExt, nBlk, numel(blkCoreOut));
+            append_row(csvPath, sprintf('SP,%d,%d,%d,%.6f,NaN,NaN,%d,%d,%d,%d,%d,0,%d,%d,%d,\n', ...
+                nU, draw, nC, tTot, lps_sp, nTrueConsUniv, nTrueConsCore, nExt, nExt, nAdd, nRet, numel(m1.genes)));
+            fprintf('  nU=%5d d=%d nC=%4d (consC=%4d) | SP=%.2fs (%d LPs, ext=%d, blkCore=%d)\n', ...
+                nU, draw, nC, nTrueConsCore, tTot, lps_sp, nExt, numel(blkCoreOut));
         catch ME
             msg = clean_err(ME.message);
             fprintf(2, '  SP failed nU=%d d=%d nC=%d: %s\n', nU, draw, nC, msg);
-            append_row(csvPath, sprintf('SP,%d,%d,%d,NaN,NaN,%d,%d,NaN,NaN,0,NaN,NaN,NaN,%s\n', ...
+            append_row(csvPath, sprintf('SP,%d,%d,%d,NaN,NaN,NaN,NaN,%d,%d,NaN,NaN,0,NaN,NaN,NaN,%s\n', ...
                 nU, draw, nC, nTrueConsUniv, nTrueConsCore, msg));
         end
 
         % -----------------------------------------------------------------
-        % 4. SwiftCC + Swiftcore ('SW')
+        % 4. SwiftCC + Swiftcore ('SW', removeUnusedGenes disabled)
         % -----------------------------------------------------------------
         try
+            rng(pairSeed + 400, 'twister');
             tic;
             cs_sw = find(ismember(m_sw.rxns, InconsModel.rxns(core)));
             if isempty(cs_sw)
-                t_sw_me = toc; lps_sw = 0; m1 = removeRxns(m_sw, m_sw.rxns);
+                lps_sw = 0; m1 = removeRxns(m_sw, m_sw.rxns);
+                t_sw_me = toc;
             else
-                [m1, ~, lps_sw] = swiftcore(m_sw, cs_sw, ones(numel(m_sw.rxns), 1), 1e-10, 0);
+                [m1, ~, lps_sw] = swiftcore_noremgene(m_sw, cs_sw, ones(numel(m_sw.rxns), 1), 1e-10, 0);
                 t_sw_me = toc;
             end
             tTot = t_swcc + t_sw_me;
@@ -207,28 +210,18 @@ for draw = 1:nDraws
             nExt = numel(m1.rxns);
             nAdd = nExt - nTrueConsCore;
             nRet = sum(ismember(trueConsCoreNames, m1.rxns));
-            nBlk = check_blocked_count(m1);
-            append_row(csvPath, sprintf('SW,%d,%d,%d,%.6f,%d,%d,%d,%d,%d,0,%d,%d,%d,\n', ...
-                nU, draw, nC, tTot, lpTot, numel(a_sw), nTrueConsCore, nExt, nExt, nAdd, nRet, nBlk));
+            append_row(csvPath, sprintf('SW,%d,%d,%d,%.6f,%.6f,%.6f,%d,%d,%d,%d,%d,0,%d,%d,%d,\n', ...
+                nU, draw, nC, tTot, t_swcc, t_sw_me, lpTot, numel(a_sw), nTrueConsCore, nExt, nExt, nAdd, nRet, numel(m1.genes)));
         catch ME
             msg = clean_err(ME.message);
             fprintf(2, '  SW failed nU=%d d=%d nC=%d: %s\n', nU, draw, nC, msg);
-            append_row(csvPath, sprintf('SW,%d,%d,%d,NaN,NaN,%d,%d,NaN,NaN,0,NaN,NaN,NaN,%s\n', ...
+            append_row(csvPath, sprintf('SW,%d,%d,%d,NaN,NaN,NaN,NaN,%d,%d,NaN,NaN,0,NaN,NaN,NaN,%s\n', ...
                 nU, draw, nC, numel(a_sw), nTrueConsCore, msg));
         end
     end
 end
 
 fprintf('=== Finished Fig2b taskIdx=%d -> %s ===\n', taskIdx, csvPath);
-end
-
-function nBlk = check_blocked_count(mSub)
-if isempty(mSub.rxns)
-    nBlk = 0;
-    return;
-end
-cIdx = spectraCC(mSub, 1e-7, 'stoichiometry', 42);
-nBlk = numel(mSub.rxns) - numel(cIdx);
 end
 
 function s = clean_err(msg)

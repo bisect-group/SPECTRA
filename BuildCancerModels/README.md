@@ -13,7 +13,7 @@
 - `GiniReactionImportance.m`: Computes `LocalGini` core reaction sets (`RxnImp >= 1`) and non-core penalty weights (`1 - RxnImp`).
 - `BuildDepMapModels.m`: Reconstructs context-specific models across all 1,479 CCLE cell lines using weighted Fastcore (`fastCoreWeighted`), `swiftcore`, and `spectraME` (`minNetLP`).
 - `run_fastCoreWeighted_array.m`: Parallel chunked SLURM runner for `fastCoreWeighted` across the 1,479 CCLE cell lines.
-- `run_sp_new_array.m` & `run_timing_1479_array.m`: Parallel chunked SLURM runners for `spectraME` (`minNetLP`) model reconstruction and back-to-back 3-method extraction runtime benchmarking across the 1,479 CCLE cell lines.
+- `run_sp_new_array.m` & `run_timing_1479_array.m`: Parallel chunked SLURM runners for `spectraME` (`minNetLP`) model reconstruction and back-to-back 3-method extraction runtime benchmarking across the 1,479 CCLE cell lines on identical 4-CPU allocations (`maxNumCompThreads(4)`, zero disk I/O or unused-gene pruning inside timing blocks; Methods 5.11).
 - `run_fva20_array.m`: Parallel SLURM runner for unconstrained Flux Variability Analysis (`optPercentage = 0`) across the 20 paired cancer and non-cancerous `SPECTRA_ME` models.
 
 ### 2. `coverage_core/`: 135 Cancer Hallmark Recovery, Model Size `|N|`, & Specificity Metrics
